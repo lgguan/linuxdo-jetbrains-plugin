@@ -531,6 +531,13 @@ class DocViewerPanel(private val project: Project) : JPanel(BorderLayout()), com
                                 }
                                 val selected = json?.get("text")?.asString.orEmpty()
                                 if (selectedPost == null) {
+                                    if (floor <= 1 && action == "reply") {
+                                        val authorName = author.ifBlank { topic.details?.createdBy?.username.orEmpty() }
+                                        CommitReplyDialog.open(project, topic.id, 1, authorName, null, null) { post ->
+                                            if (!disposed && key == pageKey) showPublishedReply(post)
+                                        }
+                                        return@invokeLater
+                                    }
                                     backgroundTasks.submit {
                                         if (disposed || callbackPage != browser.documentTrust.token || callbackEpoch != com.lgguan.linuxdo.plugin.net.SessionEpoch.current) return@submit
                                         val target = DiscourseApiClient.getTopicAroundPost(topic.id,floor).getOrNull()?.postStream?.posts?.firstOrNull { it.postNumber==floor }
@@ -997,7 +1004,8 @@ class DocViewerPanel(private val project: Project) : JPanel(BorderLayout()), com
                     "notificationLevel" to detail.details?.notificationLevel, "loggedIn" to com.lgguan.linuxdo.plugin.service.LinuxDoAuthService.getInstance().isLoggedIn,
                     "hideAvatars" to settings.hideAvatars,
                     "fontSize" to settings.readingFontSize, "defaultFontSize" to (theme.fontSize+2).coerceAtLeast(15), "lineHeight" to settings.readingLineHeight, "width" to settings.readingWidth,
-                    "canVote" to detail.canVote, "userVoted" to detail.userVoted, "voteCount" to detail.voteCount, "votesLeft" to detail.votesLeft
+                    "canVote" to detail.canVote, "userVoted" to detail.userVoted, "voteCount" to detail.voteCount, "votesLeft" to detail.votesLeft,
+                    "canReply" to com.lgguan.linuxdo.plugin.model.PostCapabilities.reply(detail)
                 )) + ";\n" + paginationSource
             )
 

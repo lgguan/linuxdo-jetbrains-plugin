@@ -800,6 +800,7 @@ object TopicDocumentRenderer {
                     </symbol>
                 </svg>
                 <div class="doc-container">
+                    <div class="doc-tools-sticky-wrap" id="doc-tools-sticky-wrap"></div>
                     <div class="doc-header">
                         <div class="doc-title">${escapeHtml(topic.title)}</div>
                         <div class="doc-meta-comment">$headerDoc</div>

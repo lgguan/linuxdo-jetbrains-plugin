@@ -57,7 +57,9 @@ pre.forum-code-wrap { white-space:pre-wrap; overflow-wrap:anywhere; }
 .post-actions-menu-items button.action-link { width:100%; border-color:transparent; justify-content:flex-start; }
 .floor-actions :focus-visible,.topic-reader-tools summary:focus-visible { outline:2px solid var(--link); outline-offset:2px; }
 .doc-header { position:relative; padding-right:48px; }
-.topic-reader-tools { position:absolute; top:0; right:0; margin:0; padding:0; border:0; z-index:51; font:12px var(--code-font-family); }
+.doc-tools-sticky-wrap { position:-webkit-sticky; position:sticky; top:12px; z-index:51; display:flex; justify-content:flex-end; height:0; pointer-events:none; }
+.topic-reader-tools { pointer-events:auto; position:relative; top:0; right:0; margin:0; padding:0; border:0; font:12px var(--code-font-family); }
+.topic-reader-tools>summary { background:var(--bg); box-shadow:0 2px 8px rgba(0,0,0,0.12); }
 body>.topic-reader-tools { position:fixed; top:12px; right:12px; }
 .floor-number { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
 .floor-label,.floor-reply-context,.floor-number time { white-space:nowrap; }

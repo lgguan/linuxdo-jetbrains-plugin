@@ -500,4 +500,26 @@ class DocCamouflageCssBuilderTest {
         assertEquals("388", TopicDocumentRenderer.extractAttribute(tagImg, "height"))
         assertEquals("Demo", TopicDocumentRenderer.extractAttribute(tagImg, "alt"))
     }
+
+    @Test
+    fun testTopicReaderToolsStickyPosition() {
+        val theme = EditorColorSchemeAdapter.getCurrentThemeColors()
+        val settings = LinuxDoSettingsState()
+        val css = com.lgguan.linuxdo.plugin.theme.DocCamouflageCssBuilder.buildCss(theme, settings) +
+            com.lgguan.linuxdo.plugin.theme.ForumContent.css
+        assertTrue(css.contains(".doc-tools-sticky-wrap { position:-webkit-sticky; position:sticky; top:12px;"), "CSS must stick topic reader tools to post content top-right")
+        assertTrue(css.contains(".topic-reader-tools>summary { background:var(--bg); box-shadow:0 2px 8px rgba(0,0,0,0.12); }"), "Summary must have background and shadow")
+    }
+
+    @Test
+    fun testTopicNavigationReplyButton() {
+        val theme = EditorColorSchemeAdapter.getCurrentThemeColors()
+        val settings = LinuxDoSettingsState()
+        val css = com.lgguan.linuxdo.plugin.theme.DocCamouflageCssBuilder.buildCss(theme, settings) +
+            com.lgguan.linuxdo.plugin.theme.ForumContent.css
+        assertTrue(css.contains("grid-template-areas: \"refresh status progress slider jump return reply\";"), "topic-navigation must include reply area in grid")
+        assertTrue(css.contains(".topic-reply-button { grid-area:reply; color: var(--link); width: 30px; height: 30px; padding: 0; }"), "topic-reply-button must be styled as icon button")
+        assertTrue(css.contains(".topic-reply-button[hidden]"), "topic-reply-button must support hidden attribute")
+    }
 }
+

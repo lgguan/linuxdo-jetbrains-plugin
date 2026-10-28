@@ -5,6 +5,7 @@
     const jumpIcon = navIcon('M5 12h14m-6-6 6 6-6 6');
     const refreshIcon = navIcon('M20 7a9 9 0 1 0 1 7M20 2v5h-5');
     const returnIcon = navIcon('m9 5-6 6 6 6M3 11h10a7 7 0 0 1 7 7v1');
+    const replyIcon = navIcon('m9 5-6 6 6 6M3 11h10a7 7 0 0 1 7 7v1');
     const container = document.querySelector('.doc-container');
     if (!config || !container) return;
     let stream = [...new Set(config.stream.map(String))];
@@ -155,6 +156,18 @@
     returnButton.className = 'topic-nav-button topic-return-button';
     returnButton.onclick = () => { if (returnFloor) jump(returnFloor); };
     floorForm.appendChild(returnButton);
+    const replyButton = document.createElement('button');
+    replyButton.type = 'button';
+    replyButton.className = 'topic-nav-button topic-reply-button';
+    replyButton.innerHTML = replyIcon;
+    replyButton.title = '回复帖子';
+    replyButton.setAttribute('aria-label', '回复帖子');
+    replyButton.onclick = () => {
+        if (window.intellijBridge && window.intellijBridge.replyPost) {
+            window.intellijBridge.replyPost(1, config.author || '');
+        }
+    };
+    floorForm.appendChild(replyButton);
     floorForm.onsubmit = event => { event.preventDefault(); jump(floorInput.value); };
     document.body.appendChild(floorForm);
     const refreshButtons = [];
@@ -210,6 +223,7 @@
         returnButton.innerHTML = returnIcon + (returnFloor ? '<span>#'+returnFloor+'</span>' : '');
         returnButton.setAttribute('aria-label',returnFloor ? '返回 #' + returnFloor + ' 楼' : '返回跳转前位置');returnButton.title=returnButton.getAttribute('aria-label');
         returnButton.hidden = !returnFloor || returnFloor > highestFloor;
+        replyButton.hidden = config.canReply === false;
         floorSlider.hidden = highestFloor <= 1;
         jumpControls.hidden = highestFloor <= 1;
         returnButton.disabled = !returnFloor || !!busy || refreshing || !!jumping ||

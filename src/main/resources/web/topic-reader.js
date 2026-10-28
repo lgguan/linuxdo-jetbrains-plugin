@@ -37,7 +37,7 @@
     if (result.html) window.linuxDoPagination?.patch(result.html);
     if (result.topic) Object.assign(config, result.topic);
     refreshTools();
-    if (result.topicUnavailable) { document.querySelectorAll('.floor-actions button,.floor-actions [onclick]').forEach(el=>{el.disabled=true;el.removeAttribute('onclick');});toast(result.message); }
+    if (result.topicUnavailable) { document.querySelectorAll('.floor-actions button,.floor-actions [onclick],.topic-reply-button').forEach(el=>{el.disabled=true;el.removeAttribute('onclick');});toast(result.message); }
     finish?.(result);
   };
   function button(label, action, enabled = true) {
@@ -337,7 +337,18 @@
     const vote=button(label(),async()=>{vote.disabled=true;const result=await call('topicVote',0,{});finish(result);vote.disabled=!(config.canVote||config.userVoted)||!config.loggedIn;vote.textContent=label();vote.title='投票余额 '+(config.votesLeft ?? '服务器未提供');});
     vote.title='投票余额 '+(config.votesLeft ?? '服务器未提供');account.append(vote);toolItems.push({button:vote,available:()=>signedIn()&&(config.canVote===true||config.userVoted===true)});
   }
-  (document.querySelector('.doc-header')||document.body).append(tools);
+  const stickyWrap = document.getElementById('doc-tools-sticky-wrap');
+  if (stickyWrap) stickyWrap.append(tools);
+  else {
+    const container = document.querySelector('.doc-container');
+    if (container) {
+      const wrap = document.createElement('div');
+      wrap.id = 'doc-tools-sticky-wrap';
+      wrap.className = 'doc-tools-sticky-wrap';
+      container.prepend(wrap);
+      wrap.append(tools);
+    } else document.body.append(tools);
+  }
   refreshTools();
   new MutationObserver(refreshTools).observe(document.querySelector('.doc-container'),{childList:true,subtree:true});
   document.addEventListener('click',e=>{
