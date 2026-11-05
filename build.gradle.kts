@@ -117,6 +117,9 @@ tasks {
         sinceBuild.set("262")
         untilBuild.set("263.*")
     }
+    publishPlugin {
+        token.set(providers.environmentVariable("JETBRAINS_MARKETPLACE_TOKEN"))
+    }
 
     test {
         useJUnitPlatform()
