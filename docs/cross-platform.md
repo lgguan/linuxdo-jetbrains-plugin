@@ -2,7 +2,7 @@
 
 ## 支持范围
 
-目标平台为 Windows、macOS、Linux，使用同一 ZIP，架构跟随宿主 IDE/JBR 的 x64 或 ARM64 原生库。安装范围限制在 JetBrains **2026.2 / 262 至 262.***。插件调用隔离 remote JCEF 的私有接口，后续 IDE 分支需要重新验证后再扩大范围。
+目标平台为 Windows、macOS、Linux，使用同一 ZIP，架构跟随宿主 IDE/JBR 的 x64 或 ARM64 原生库。安装范围限制在 JetBrains **2026.2 至 2026.3 / 262 至 263.***。插件调用隔离 remote JCEF 的私有接口，后续 IDE 分支需要重新验证后再扩大范围。
 
 ## 原生验收清单
 

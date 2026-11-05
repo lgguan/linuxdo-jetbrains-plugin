@@ -36,7 +36,7 @@
 
 ## 界面预览
 
-当前版本为 **1.0.4**，三项阅读设置默认不勾选，Boost 和用户资料遵循隐藏头像设置并支持首字母回退。此前的个人内容集中入口、书签管理、通知闭环、Markdown 编辑和 Boost 举报功能继续保留。[GitHub Release](https://github.com/lgguan/linuxdo-jetbrains-plugin/releases/tag/v1.0.4) 已发布，[JetBrains Stable](https://plugins.jetbrains.com/plugin/34669-linux-do-api-docs-/versions) 已上传，当前审核中。完整更新及发布状态见[更新记录](CHANGELOG.md)和[1.0.4 发布验证](docs/release-1.0.4.md)；历史发布见[1.0.3 发布验证](docs/release-1.0.3.md)。
+当前版本为 **1.0.5**，三项阅读设置默认不勾选，Boost 和用户资料遵循隐藏头像设置并支持首字母回退。此前的个人内容集中入口、书签管理、通知闭环、Markdown 编辑和 Boost 举报功能继续保留。[GitHub Release](https://github.com/lgguan/linuxdo-jetbrains-plugin/releases/tag/v1.0.4) 已发布，[JetBrains Stable](https://plugins.jetbrains.com/plugin/34669-linux-do-api-docs-/versions) 已上传，当前审核中。完整更新及发布状态见[更新记录](CHANGELOG.md)和[1.0.4 发布验证](docs/release-1.0.4.md)；历史发布见[1.0.3 发布验证](docs/release-1.0.3.md)。
 
 “论坛／我的”使用图标切换并高亮当前模块。“我的”提供话题、回复、书签和草稿四个页签，首次访问才读取，支持手动刷新与分页。话题、回复和草稿继续筛选已加载内容；书签默认搜索全部收藏，也可切换为本地筛选。草稿按实际键继续编辑，同键跨项目聚焦已有窗口；特殊类型使用网页入口。使用方法见[个人内容集中入口验收](docs/personal-content-verification.md)。内置浏览器登录页支持 Tab 和 Shift+Tab 在用户名、密码等控件间切换。
 
@@ -124,9 +124,9 @@ macOS / Linux：
 
 依赖已缓存时可加 `--offline`。安装包生成在 `build/distributions/`，版本统一定义在 `build.gradle.kts`。在 IDE 的 Plugins → Install Plugin from Disk 中选择 ZIP 安装。
 
-插件适配 Windows、macOS、Linux，使用同一 ZIP。支持的 IDE 分支为 **JetBrains 2026.2（262 至 262.*）**，需要 IDE 配套的 JBR 与已启用的 JCEF 插件；原生架构跟随宿主，支持 x64 / ARM64，不混用其他架构的浏览器库。macOS/Linux 桌面交互仍需在目标系统实测，验证方法见[跨平台适配指南](docs/cross-platform.md)。
+插件适配 Windows、macOS、Linux，使用同一 ZIP。支持的 IDE 分支为 **JetBrains 2026.2 至 2026.3（262 至 263.*）**，需要 IDE 配套的 JBR 与已启用的 JCEF 插件；原生架构跟随宿主，支持 x64 / ARM64，不混用其他架构的浏览器库。macOS/Linux 桌面交互仍需在目标系统实测，验证方法见[跨平台适配指南](docs/cross-platform.md)。
 
-编译 SDK 仍为 IntelliJ IDEA Community 2024.1.4（241），Java/Kotlin 字节码目标为 17；这不代表支持旧 IDE。安装限制为 262 至 262.*。Kotlin 标准库由 IDE 提供，插件不重复打包。
+编译 SDK 仍为 IntelliJ IDEA Community 2024.1.4（241），Java/Kotlin 字节码目标为 17；这不代表支持旧 IDE。安装限制为 262 至 263.*。Kotlin 标准库由 IDE 提供，插件不重复打包。
 
 默认单元测试使用 headless 模式，两项系统剪贴板测试会明确跳过。有桌面会话时可使用 `-PdesktopTests=true` 启用它们；这些测试会改写系统剪贴板。三平台 CI 检查构建和单元测试，原生 JCEF 与真实 IDE 验收有独立入口。
 

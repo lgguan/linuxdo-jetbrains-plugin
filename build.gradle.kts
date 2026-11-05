@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.lgguan.linuxdo"
-version = "1.0.4"
+version = "1.0.5"
 
 repositories {
     mavenCentral()
@@ -115,7 +115,7 @@ tasks {
     patchPluginXml {
         // Remote JCEF with chrome_policy_id and a private Thrift transport is required.
         sinceBuild.set("262")
-        untilBuild.set("262.*")
+        untilBuild.set("263.*")
     }
 
     test {

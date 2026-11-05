@@ -232,4 +232,16 @@ ${'$'}not_math${'$'}
             Files.writeString(Path.of("build/layout-reader-$dark.html"),TopicDocumentRenderer.buildFullDocHtml(simpleTopic,simplePosts,"开发","dev",theme,LinuxDoSettingsState(),currentUsername="reader",paginationScript="window.linuxDoPage="+Gson().toJson(simpleConfig)+";"+javaClass.getResource("/web/topic-pagination.js")!!.readText()))
         }
     }
+    @Test fun `poll visualization css and script are bundled and reader-poll styles exist`() {
+        val css = ForumContent.css
+        assertTrue(css.contains(".reader-poll-bar-track"))
+        assertTrue(css.contains(".reader-poll-bar-fill"))
+        assertTrue(css.contains(".reader-poll-badge"))
+        assertTrue(css.contains(".reader-poll-option-voted-badge"))
+
+        val js = javaClass.getResource("/web/topic-reader.js")!!.readText()
+        assertTrue(js.contains("reader-poll-bar-track"))
+        assertTrue(js.contains("reader-poll-option-voted-badge"))
+        assertTrue(js.contains("votersCount"))
+    }
 }

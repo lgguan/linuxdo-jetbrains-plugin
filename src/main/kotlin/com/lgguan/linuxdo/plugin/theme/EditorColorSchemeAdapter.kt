@@ -1,5 +1,6 @@
-﻿package com.lgguan.linuxdo.plugin.theme
+package com.lgguan.linuxdo.plugin.theme
 
+import com.intellij.openapi.editor.DefaultLanguageHighlighterColors
 import com.intellij.openapi.editor.colors.EditorColors
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.ui.ColorUtil
@@ -29,8 +30,14 @@ object EditorColorSchemeAdapter {
         val bg = scheme?.defaultBackground ?: (if (uiDark) Color(0x2B, 0x2D, 0x30) else Color(0xF8, 0xF9, 0xFA))
         val isDark = ColorUtil.isDark(bg)
         val fg = scheme?.defaultForeground ?: (if (isDark) Color(0xDF, 0xE1, 0xE5) else Color(0x1F, 0x23, 0x28))
-        val comment = scheme?.getColor(EditorColors.LINE_NUMBERS_COLOR)
-            ?: (if (isDark) Color(0x7A, 0x7E, 0x85) else Color(0x6E, 0x77, 0x81))
+
+        val rawComment = scheme?.getAttributes(DefaultLanguageHighlighterColors.LINE_COMMENT)?.foregroundColor
+            ?: scheme?.getAttributes(DefaultLanguageHighlighterColors.BLOCK_COMMENT)?.foregroundColor
+            ?: scheme?.getAttributes(DefaultLanguageHighlighterColors.DOC_COMMENT)?.foregroundColor
+            ?: scheme?.getColor(EditorColors.LINE_NUMBERS_COLOR)
+            ?: (if (isDark) Color(0x9A, 0xA0, 0xA6) else Color(0x57, 0x60, 0x6A))
+        val comment = ensureContrast(rawComment, bg, isDark, minRatio = 4.0)
+
         val selectionBg = scheme?.getColor(EditorColors.SELECTION_BACKGROUND_COLOR)
             ?: (if (isDark) Color(0x32, 0x43, 0x5C) else Color(0xB6, 0xD6, 0xFB))
         val selectionFg = scheme?.getColor(EditorColors.SELECTION_FOREGROUND_COLOR) ?: fg
@@ -64,5 +71,43 @@ object EditorColorSchemeAdapter {
             fontSize = fontSize,
             isDark = isDark
         )
+    }
+
+    private fun luminance(c: Color): Double {
+        fun channel(v: Int): Double {
+            val s = v / 255.0
+            return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+    }
+
+    private fun contrastRatio(c1: Color, c2: Color): Double {
+        val l1 = luminance(c1)
+        val l2 = luminance(c2)
+        val lighter = Math.max(l1, l2)
+        val darker = Math.min(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    fun ensureContrast(color: Color, bg: Color, isDark: Boolean, minRatio: Double = 4.0): Color {
+        if (contrastRatio(color, bg) >= minRatio) return color
+        var current = color
+        for (step in 1..25) {
+            current = if (isDark) {
+                Color(
+                    (current.red + (255 - current.red) * 0.12).toInt().coerceIn(0, 255),
+                    (current.green + (255 - current.green) * 0.12).toInt().coerceIn(0, 255),
+                    (current.blue + (255 - current.blue) * 0.12).toInt().coerceIn(0, 255)
+                )
+            } else {
+                Color(
+                    (current.red * 0.88).toInt().coerceIn(0, 255),
+                    (current.green * 0.88).toInt().coerceIn(0, 255),
+                    (current.blue * 0.88).toInt().coerceIn(0, 255)
+                )
+            }
+            if (contrastRatio(current, bg) >= minRatio) return current
+        }
+        return if (isDark) Color(0xA8, 0xAD, 0xB4) else Color(0x57, 0x60, 0x6A)
     }
 }

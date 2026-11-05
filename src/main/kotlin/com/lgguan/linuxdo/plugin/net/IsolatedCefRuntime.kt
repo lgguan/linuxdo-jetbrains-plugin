@@ -312,7 +312,7 @@ class IsolatedCefRuntime private constructor(val config: LinuxDoNetworkConfig) :
     private fun nativeProcess(): Process? {
         val server = call(app, "getServer")!!
         val transport = call(server, "getThriftServer")!!
-        // Package-private in 262. Only inspect the private classloader's process map.
+        // Package-private in 262/263. Only inspect the private classloader's process map.
         val field = type("com.jetbrains.cef.remote.ServerStarter").getDeclaredField("ourNativeServerProcesses")
         check(field.trySetAccessible()) { "无法读取插件私有 JCEF 进程句柄" }
         val processes = field.get(null) as Map<*, *>

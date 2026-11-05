@@ -459,7 +459,7 @@
       post.dataset.pollsRendered=serialized+'|'+post.dataset.pollVotes;
       post.querySelector('.reader-polls')?.remove();
       const data=JSON.parse(serialized);if(!data.length)return;
-      const box=document.createElement('div');box.className='reader-polls';post.append(box);
+      const box=document.createElement('div');box.className='reader-polls';
       const votes=JSON.parse(post.dataset.pollVotes || 'null') || {};
       const permission=pollPermissions.get(post.dataset.postId);
       if(!permission && data.some(poll=>poll.status==='open')){
@@ -475,29 +475,89 @@
         prepare.disabled=!config.loggedIn;prepare.title=config.loggedIn?'读取论坛允许的投票方式':'请先登录';box.append(prepare);
       }
       data.forEach(poll=>{
-        const form=document.createElement('form');form.className='reader-poll';
-        const description=text(form,(poll.title || poll.name)+' · '+(poll.status==='open'?'投票进行中':'已关闭')+' · '+poll.voters+' 人投票');
+        const form=document.createElement('form');form.className='reader-poll';form.dataset.pollName=poll.name;
+
+        // Header: title, status badge, total voters count
+        const header=document.createElement('div');header.className='reader-poll-header';
+        const titleWrap=document.createElement('div');titleWrap.className='reader-poll-title-wrap';
+        const titleEl=document.createElement('span');titleEl.className='reader-poll-title';titleEl.textContent=poll.title || poll.name || '问卷调查';titleWrap.append(titleEl);
+        const isOpen=poll.status==='open';
+        const statusBadge=document.createElement('span');statusBadge.className='reader-poll-badge '+(isOpen?'status-open':'status-closed');statusBadge.textContent=isOpen?'进行中':'已关闭';titleWrap.append(statusBadge);
+        header.append(titleWrap);
+        const votersCount=Number(poll.voters)||0;
+        const metaEl=document.createElement('div');metaEl.className='reader-poll-meta';metaEl.textContent=votersCount+' 人参与';header.append(metaEl);
+        form.append(header);
+
         const groups=String(poll.groups||'').split(',').filter(Boolean);
-        const allowed=!!permission && !permission.readOnly && config.loggedIn && poll.status==='open' && (!groups.length || groups.some(group=>permission.groups?.includes(group)));
-        const reason=!config.loggedIn?'请先登录':poll.status!=='open'?'问卷已关闭':!permission?'点击参与投票以读取论坛权限':permission.readOnly?'论坛处于只读状态':!allowed?'不在允许投票的用户组':'';
-        const options=[];const rows=document.createElement('div');form.append(rows);
+        const allowed=!!permission && !permission.readOnly && config.loggedIn && isOpen && (!groups.length || groups.some(group=>permission.groups?.includes(group)));
+        const reason=!config.loggedIn?'请先登录':!isOpen?'问卷已关闭':!permission?'点击参与投票以读取论坛权限':permission.readOnly?'论坛处于只读状态':!allowed?'不在允许投票的用户组':'';
+
+        // Calculate result totals & denominator
+        const hasVotes=poll.options?.some(o=>o.votes!==undefined);
+        const totalVotes=poll.options?.reduce((sum,o)=>sum+(Number(o.votes)||0),0)||0;
+        const denominator=(poll.type==='multiple'&&votersCount>0)?votersCount:(totalVotes>0?totalVotes:(votersCount>0?votersCount:1));
+
+        const options=[];const rows=document.createElement('div');rows.className='reader-poll-options';form.append(rows);
         poll.options?.forEach(option=>{
-          const row=document.createElement('label');const input=document.createElement('input');input.type=poll.type==='multiple'?'checkbox':'radio';input.name=poll.name;input.value=option.id;input.checked=votes[poll.name]?.includes(option.id)||false;input.disabled=!allowed;
+          const isUserVote=votes[poll.name]?.includes(option.id)||false;
+          const row=document.createElement('div');row.className='reader-poll-option-row'+(isUserVote?' is-user-voted':'');
+          const label=document.createElement('label');label.className='reader-poll-option-label';
+          const input=document.createElement('input');input.type=poll.type==='multiple'?'checkbox':'radio';input.name=poll.name;input.value=option.id;input.checked=isUserVote;input.disabled=!allowed;
+
+          const body=document.createElement('div');body.className='reader-poll-option-body';
+          const optHeader=document.createElement('div');optHeader.className='reader-poll-option-header';
+          const optTitleWrap=document.createElement('span');optTitleWrap.className='reader-poll-option-title-wrap';
           const plain=new DOMParser().parseFromString(option.html || String(option.id),'text/html').body.textContent;
-          const label=document.createElement('span');label.textContent=plain+(option.votes!==undefined?' · '+option.votes+' 票':'');
+          const optTitle=document.createElement('span');optTitle.className='reader-poll-option-title';optTitle.textContent=plain;optTitleWrap.append(optTitle);
+
+          if(isUserVote){
+            const votedBadge=document.createElement('span');votedBadge.className='reader-poll-option-voted-badge';votedBadge.textContent='✓ 我的投票';votedBadge.title='您投给了此选项';optTitleWrap.append(votedBadge);
+          }
+          optHeader.append(optTitleWrap);
+
+          const optVotes=Number(option.votes)||0;
+          const percent=hasVotes&&(totalVotes>0||votersCount>0)?Math.min(100,Math.round((optVotes/denominator)*100)):0;
+          if(hasVotes){
+            const stats=document.createElement('span');stats.className='reader-poll-option-stats';stats.textContent=optVotes+' 票 ';
+            const strong=document.createElement('strong');strong.textContent='('+percent+'%)';stats.append(strong);optHeader.append(stats);
+          }
+          body.append(optHeader);
+
+          if(hasVotes){
+            const track=document.createElement('div');track.className='reader-poll-bar-track';track.setAttribute('role','progressbar');track.setAttribute('aria-valuenow',String(percent));track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');
+            const fill=document.createElement('div');fill.className='reader-poll-bar-fill'+(isUserVote?' user-voted':'');fill.style.width=percent+'%';track.append(fill);body.append(track);
+          }
+
           if(poll.type==='ranked_choice'){
-            row.dataset.option=option.id;const up=button('↑',()=>{if(row.previousElementSibling)rows.insertBefore(row,row.previousElementSibling);}),down=button('↓',()=>{if(row.nextElementSibling)rows.insertBefore(row.nextElementSibling,row);});up.disabled=down.disabled=!allowed;row.append(label,up,down);
-          }else row.append(input,label);
-          rows.append(row);options.push(input);
+            row.dataset.option=option.id;const up=button('↑',()=>{if(row.previousElementSibling)rows.insertBefore(row,row.previousElementSibling);}),down=button('↓',()=>{if(row.nextElementSibling)rows.insertBefore(row.nextElementSibling,row);});up.disabled=down.disabled=!allowed;label.append(body,up,down);
+          }else label.append(input,body);
+          row.append(label);rows.append(row);options.push(input);
         });
+
+        // Actions
+        const actions=document.createElement('div');actions.className='reader-poll-actions';
         const submit=button('提交投票',()=>{const chosen=poll.type==='ranked_choice'?Array.from(rows.children).map(row=>row.dataset.option):options.filter(input=>input.checked).map(input=>input.value);mutate(post,'poll',{name:poll.name,options:chosen});});
-        const validate=()=>{const count=options.filter(input=>input.checked).length;const valid=poll.type==='ranked_choice'||(poll.type==='multiple'?count>=Number(poll.min||1)&&count<=Number(poll.max||options.length):count===1);submit.disabled=!allowed||!valid;submit.title=reason||(!valid?'请选择问卷要求的选项数量':'');};options.forEach(input=>input.onchange=validate);validate();form.append(submit);
-        if(votes[poll.name]?.length){const undo=button('撤回投票',()=>mutate(post,'unpoll',{name:poll.name}));undo.disabled=!allowed||!permission?.undo;undo.title=reason||(!permission?.undo?'论坛不允许撤回投票':'');form.append(undo);}
+        submit.className='poll-primary-btn';
+        const validate=()=>{const count=options.filter(input=>input.checked).length;const valid=poll.type==='ranked_choice'||(poll.type==='multiple'?count>=Number(poll.min||1)&&count<=Number(poll.max||options.length):count===1);submit.disabled=!allowed||!valid;submit.title=reason||(!valid?'请选择问卷要求的选项数量':'');};options.forEach(input=>input.onchange=validate);validate();actions.append(submit);
+
+        if(votes[poll.name]?.length){const undo=button('撤回投票',()=>mutate(post,'unpoll',{name:poll.name}));undo.disabled=!allowed||!permission?.undo;undo.title=reason||(!permission?.undo?'论坛不允许撤回投票':'');actions.append(undo);}
+        form.append(actions);
+
+        // Footer
+        const footer=document.createElement('div');footer.className='reader-poll-footer';
         const types={regular:'单选',multiple:'多选',number:'数字',ranked_choice:'排序'},visibility={always:'始终显示',on_vote:'投票后显示',on_close:'关闭后显示',staff_only:'仅工作人员'};
-        text(form,'类型：'+(types[poll.type]||poll.type)+(poll.type==='multiple'?'；选择 '+(poll.min||1)+' 至 '+(poll.max||options.length)+' 项':'')+'；结果可见性：'+(visibility[poll.results]||poll.results||'由论坛决定'));
-        if(poll.ranked_choice_outcome)text(form,'排序结果：'+JSON.stringify(poll.ranked_choice_outcome));
-        form.onsubmit=e=>e.preventDefault();box.append(form);
+        const typeSpan=document.createElement('span');typeSpan.textContent='类型：'+(types[poll.type]||poll.type)+(poll.type==='multiple'?' (选择 '+(poll.min||1)+' 至 '+(poll.max||options.length)+' 项)':'');footer.append(typeSpan);
+        const visSpan=document.createElement('span');visSpan.textContent='结果：'+(visibility[poll.results]||poll.results||'由论坛决定');footer.append(visSpan);
+        if(poll.ranked_choice_outcome){const outcomeSpan=document.createElement('span');outcomeSpan.textContent='排序结果：'+JSON.stringify(poll.ranked_choice_outcome);footer.append(outcomeSpan);}
+        form.append(footer);
+        form.onsubmit=e=>e.preventDefault();
+
+        // Mount: inline in post-content if .poll placeholder exists, otherwise to box
+        const inlinePlaceholder=post.querySelector('.post-content .poll[data-poll-name="'+poll.name+'"]')||(data.length===1?post.querySelector('.post-content .poll'):null);
+        if(inlinePlaceholder){inlinePlaceholder.innerHTML='';inlinePlaceholder.append(form);}
+        else{box.append(form);}
       });
+      if(box.hasChildNodes()){post.append(box);}else{box.remove();}
     });
   }
   window.linuxDoPolls=polls;polls(document);checkAvatars(document);

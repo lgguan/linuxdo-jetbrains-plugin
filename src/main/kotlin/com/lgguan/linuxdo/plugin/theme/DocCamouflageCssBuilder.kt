@@ -156,8 +156,19 @@ object DocCamouflageCssBuilder {
             """}
 
             .author-badge {
+                display: inline-flex;
+                align-items: center;
+                font-size: 0.8em;
+                line-height: 1.2;
+                font-weight: 600;
+                padding: 1px 5px;
+                border-radius: 3px;
                 color: var(--keyword);
-                font-weight: bold;
+                background-color: var(--code-bg);
+                border: 1px solid var(--border);
+                letter-spacing: 0.5px;
+                user-select: none;
+                vertical-align: middle;
             }
 
             .floor-number {

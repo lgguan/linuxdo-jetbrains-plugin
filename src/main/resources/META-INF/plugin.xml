@@ -9,7 +9,7 @@
     <description><![CDATA[
     <h3>Linux Do — Unofficial Community Client</h3>
     <p>An independent, personal project by lgguan, licensed under MIT. Not affiliated with or endorsed by Linux Do or JetBrains. Only https://linux.do is supported.</p>
-    <p>Supports Windows, macOS and Linux. Requires JetBrains IDE 2026.2 (build 262.*) with its bundled JBR and JCEF plugin.</p>
+    <p>Supports Windows, macOS and Linux. Requires JetBrains IDE 2026.2 to 2026.3 (builds 262.* to 263.*) with its bundled JBR and JCEF plugin.</p>
     <p>A native JetBrains IDE plugin for browsing <b>Linux Do (Discourse)</b> community forum, featuring:</p>
     <ul>
         <li><b>Developer Documentation / Code Camouflage Mode</b>: Integrates seamlessly into the IDE editor with Monospace/JetBrains Mono typography, Git-Log/Issue-tracker style list, and RFC/Javadoc formatted post reader.</li>
@@ -25,6 +25,11 @@
     ]]></description>
 
     <change-notes><![CDATA[
+<h3>1.0.5</h3>
+<ul>
+<li>适配 JetBrains 2026.3 版本（支持 262.* 至 263.*）。</li>
+<li>优化帖子正文内投票（Poll）结果展示与交互：支持票数统计、动态百分比进度条与当前用户已投标记，正文投票原位挂载。</li>
+</ul>
 <h3>1.0.4</h3>
 <ul>
 <li>Hide user avatars, fold body images and technical category namespaces are now disabled by default. Explicitly saved settings are preserved; missing options use the new defaults.</li>

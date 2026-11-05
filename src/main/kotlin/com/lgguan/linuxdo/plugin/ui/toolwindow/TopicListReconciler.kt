@@ -10,7 +10,7 @@ internal object TopicListReconciler {
     fun apply(list: JList<Topic>, model: DefaultListModel<Topic>, scroll: JScrollPane, next: List<Topic>, preserve: Boolean) {
         val selectedId = list.selectedValue?.id
         val first = list.firstVisibleIndex
-        val anchorId = if (first >= 0) model[first].id else null
+        val anchorId = if (first >= 0 && first < model.size()) model[first].id else null
         val offset = if (first >= 0) scroll.viewport.viewPosition.y - (list.getCellBounds(first, first)?.y ?: 0) else 0
         // Move or update rows by ID so the model and selection survive a refresh.
         next.forEachIndexed { index, topic ->
@@ -34,5 +34,9 @@ internal object TopicListReconciler {
             list.clearSelection()
             scroll.viewport.viewPosition = Point(0, 0)
         }
+        list.revalidate()
+        list.repaint()
+        scroll.revalidate()
+        scroll.repaint()
     }
 }

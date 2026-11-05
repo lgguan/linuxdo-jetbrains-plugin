@@ -512,6 +512,67 @@ class DocCamouflageCssBuilderTest {
     }
 
     @Test
+    fun testOriginalPosterBadgeIdentifiedOnFloors() {
+        val theme = EditorColorSchemeAdapter.getCurrentThemeColors()
+        val settings = LinuxDoSettingsState()
+        val post1 = Post(id = 1, username = "alice", cooked = "<p>Main post</p>", postNumber = 1)
+        val post2 = Post(id = 2, username = "bob", cooked = "<p>First reply</p>", postNumber = 2)
+        val post3 = Post(id = 3, username = "alice", cooked = "<p>Alice replies to Bob</p>", postNumber = 3)
+        val post4 = Post(id = 4, username = "charlie", cooked = "<p>Another reply</p>", postNumber = 4)
+
+        val topic = TopicDetailResponse(
+            id = 777,
+            title = "Testing OP identification",
+            postStream = PostStream(posts = listOf(post1, post2, post3, post4)),
+            details = com.lgguan.linuxdo.plugin.model.TopicPermissions(
+                createdBy = com.lgguan.linuxdo.plugin.model.BoostUser(username = "alice")
+            )
+        )
+
+        val html = TopicDocumentRenderer.buildFullDocHtml(
+            topic = topic,
+            posts = listOf(post1, post2, post3, post4),
+            categoryName = "开发",
+            categorySlug = "dev",
+            theme = theme,
+            settings = settings
+        )
+
+        val doc = org.jsoup.Jsoup.parse(html)
+        val floor1 = doc.selectFirst("#floor-1")!!
+        val floor2 = doc.selectFirst("#floor-2")!!
+        val floor3 = doc.selectFirst("#floor-3")!!
+        val floor4 = doc.selectFirst("#floor-4")!!
+
+        // Floor 1 (OP main post) must have 楼主 badge
+        assertEquals("楼主", floor1.selectFirst(".author-badge")?.text())
+        // Floor 2 (Bob) must NOT have 楼主 badge
+        assertNull(floor2.selectFirst(".author-badge"))
+        // Floor 3 (Alice again) must have 楼主 badge
+        assertEquals("楼主", floor3.selectFirst(".author-badge")?.text())
+        // Floor 4 (Charlie) must NOT have 楼主 badge
+        assertNull(floor4.selectFirst(".author-badge"))
+    }
+
+    @Test
+    fun testOriginalPosterBadgeInIncrementalFragment() {
+        val topic = TopicDetailResponse(
+            id = 777,
+            title = "Testing OP in fragment",
+            postStream = PostStream(posts = emptyList()),
+            details = com.lgguan.linuxdo.plugin.model.TopicPermissions(
+                createdBy = com.lgguan.linuxdo.plugin.model.BoostUser(username = "alice")
+            )
+        )
+        val incrementalPost = Post(id = 50, username = "alice", cooked = "<p>Floor 50 reply</p>", postNumber = 50)
+        val otherIncremental = Post(id = 51, username = "dave", cooked = "<p>Floor 51 reply</p>", postNumber = 51)
+        val fragment = TopicDocumentRenderer.buildPostFragment(topic, listOf(incrementalPost, otherIncremental), LinuxDoSettingsState())
+        val doc = org.jsoup.Jsoup.parse(fragment)
+        assertEquals("楼主", doc.selectFirst("#floor-50 .author-badge")?.text())
+        assertNull(doc.selectFirst("#floor-51 .author-badge"))
+    }
+
+    @Test
     fun testTopicNavigationReplyButton() {
         val theme = EditorColorSchemeAdapter.getCurrentThemeColors()
         val settings = LinuxDoSettingsState()

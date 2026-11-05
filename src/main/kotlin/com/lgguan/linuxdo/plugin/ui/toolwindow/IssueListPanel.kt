@@ -923,11 +923,15 @@ class IssueListPanel(
             else topics.distinctBy { it.id }
         TopicListReconciler.apply(topicList, topicListModel, listScrollPane, next, same)
         displayedCondition = condition
+        topicList.revalidate()
+        topicList.repaint()
+        listScrollPane.revalidate()
+        listScrollPane.repaint()
     }
 
-    private fun loadPage(page: Int) {
+    private fun loadPage(page: Int, autoAdvanceCount: Int = 0) {
         if (disposed || project.isDisposed) return
-        if (isLoading && page > 0) return
+        if (isLoading && page > 0 && autoAdvanceCount == 0) return
         val generation = ++requestGeneration
         val session = com.lgguan.linuxdo.plugin.net.SessionEpoch.current
         startLoading(when {
@@ -951,15 +955,27 @@ class IssueListPanel(
             onSuccess = { topics, hasMore ->
                 if (disposed || project.isDisposed || generation != requestGeneration ||
                     session != com.lgguan.linuxdo.plugin.net.SessionEpoch.current) return@loadTopics
-                finishLoading()
+
                 val preservingPages = page == 0 && displayedCondition == condition && topics.isNotEmpty()
                 val preservingTail = preservingPages && currentPage > 0
                 currentPage = if (preservingPages) currentPage else page
                 if (!preservingTail) hasMorePages = hasMore
+
+                val beforeCount = topicListModel.size()
+                applyTopics(topics, condition, refresh = page == 0)
+                val afterCount = topicListModel.size()
+
+                // If loading more produced no new topics because all items were duplicates
+                // (e.g. topics bumped/shifted on forum), automatically fetch next page instead of leaving user stuck
+                if (page > 0 && afterCount == beforeCount && hasMorePages && autoAdvanceCount < 3) {
+                    com.lgguan.linuxdo.plugin.common.LinuxDoLog.info("Page $page yielded no new topics (before=$beforeCount, after=$afterCount). Auto-advancing to page ${page + 1}...")
+                    loadPage(page + 1, autoAdvanceCount + 1)
+                    return@loadTopics
+                }
+
+                finishLoading()
                 loadMoreButton.isEnabled = hasMorePages
                 loadMoreButton.text = if (hasMorePages) "加载更多话题" else "已加载全部话题"
-
-                applyTopics(topics, condition, refresh = page == 0)
 
                 if (topicListModel.isEmpty) {
                     updateEmptyState(isCf = false, isError = false)
@@ -967,6 +983,8 @@ class IssueListPanel(
                 } else {
                     showCard("LIST")
                 }
+                revalidate()
+                repaint()
             },
             onError = { err ->
                 if (disposed || project.isDisposed || generation != requestGeneration ||
@@ -995,8 +1013,8 @@ class IssueListPanel(
         loadSearchPage(fullQuery, 1)
     }
 
-    private fun loadSearchPage(query: String, page: Int) {
-        if (disposed || project.isDisposed || (isLoading && page > 1)) return
+    private fun loadSearchPage(query: String, page: Int, autoAdvanceCount: Int = 0) {
+        if (disposed || project.isDisposed || (isLoading && page > 1 && autoAdvanceCount == 0)) return
         val generation = ++requestGeneration
         val session = com.lgguan.linuxdo.plugin.net.SessionEpoch.current
         val condition = "search:$session:$query"
@@ -1011,14 +1029,24 @@ class IssueListPanel(
             ApplicationManager.getApplication().invokeLater {
                 if (disposed || project.isDisposed || generation != requestGeneration ||
                     session != com.lgguan.linuxdo.plugin.net.SessionEpoch.current) return@invokeLater
-                finishLoading()
+
                 result.onSuccess { searchResult ->
                     val topics = com.lgguan.linuxdo.plugin.model.TopicBrowsing.searchTopics(searchResult)
                     val preservingPages = page == 1 && displayedCondition == condition && topics.isNotEmpty()
                     val preservingTail = preservingPages && currentPage > 1
                     currentPage = if (preservingPages) currentPage.coerceAtLeast(1) else page
                     if (!preservingTail) hasMorePages = !Regex("#?[0-9]+").matches(query) && searchResult.groupedSearchResult?.moreFullPageResults == true
+
+                    val beforeCount = topicListModel.size()
                     applyTopics(topics, condition, refresh = page == 1)
+                    val afterCount = topicListModel.size()
+
+                    if (page > 1 && afterCount == beforeCount && hasMorePages && autoAdvanceCount < 3) {
+                        loadSearchPage(query, page + 1, autoAdvanceCount + 1)
+                        return@onSuccess
+                    }
+
+                    finishLoading()
                     loadMoreButton.text = if (hasMorePages) "加载更多搜索结果（${topicListModel.size()} 个话题）" else "找到 ${topicListModel.size()} 个话题"
                     loadMoreButton.isEnabled = hasMorePages
 
@@ -1028,6 +1056,8 @@ class IssueListPanel(
                     } else {
                         showCard("LIST")
                     }
+                    revalidate()
+                    repaint()
                 }.onFailure { err ->
                     showLoadFailure(err) { loadSearchPage(query, page) }
                     if (topicListModel.isEmpty) {

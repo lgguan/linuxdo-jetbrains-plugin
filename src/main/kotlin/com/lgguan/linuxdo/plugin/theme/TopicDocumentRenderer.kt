@@ -844,6 +844,9 @@ object TopicDocumentRenderer {
         settings: LinuxDoSettingsState,
         currentUsername: String? = try { LinuxDoAuthService.getInstance().currentUser?.username } catch (_: Throwable) { null }
     ): String {
+        val topicAuthor = topic.details?.createdBy?.username
+            ?: topic.postStream.posts.firstOrNull { it.postNumber == 1 }?.username
+            ?: posts.firstOrNull { it.postNumber == 1 }?.username
         val postsHtml = StringBuilder()
         for (post in posts) {
             val author = escapeHtml(post.username)
@@ -864,8 +867,11 @@ object TopicDocumentRenderer {
                 """<span class="floor-reply-context">回复 <span class="floor-jump-link" data-context-floor="${post.replyToPostNumber}" title="查看 #${post.replyToPostNumber} 楼上下文">#${post.replyToPostNumber}</span></span>"""
             } else ""
 
+            val isOp = post.postNumber == 1 || (!topicAuthor.isNullOrBlank() && post.username.equals(topicAuthor, ignoreCase = true))
+            val opBadge = if (isOp) """<span class="author-badge" title="楼主">楼主</span>""" else ""
+
             val time = """<time class="relative-time" datetime="${escapeHtml(post.createdAt ?: "")}" title="${escapeHtml(post.createdAt ?: "")}">${RelativeTime.format(post.createdAt)}</time>"""
-            val floorComment = """<span class="action-link" data-reader-author="$author">@$author</span>$inReplyText$time"""
+            val floorComment = """<span class="action-link" data-reader-author="$author">@$author</span>$opBadge$inReplyText$time"""
 
             val isMyPost = post.yours == true
 
