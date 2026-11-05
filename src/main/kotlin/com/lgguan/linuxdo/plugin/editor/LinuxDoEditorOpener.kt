@@ -2,6 +2,7 @@ package com.lgguan.linuxdo.plugin.editor
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 
 object LinuxDoEditorOpener {
@@ -26,7 +27,8 @@ object LinuxDoEditorOpener {
                     it.isValid && LinuxDoTopicVirtualFile.accepts(it) && LinuxDoTopicVirtualFile.topicId(it) == topicId
                 } ?: LinuxDoTopicVirtualFile.create(topicId, topicTitle, postNumber)
                 LinuxDoTopicVirtualFile.setTargetPostNumber(file, postNumber)
-                val editors = manager.openFile(file, true)
+                OpenFileDescriptor(project, file).navigate(true)
+                val editors = manager.getEditors(file)
                 if (onComplete != null) {
                     val editor = editors.filterIsInstance<LinuxDoTopicFileEditor>().firstOrNull()
                     if (editor == null) onComplete(TopicOpenResult.FAILURE) else editor.openTarget(postNumber, onComplete)

@@ -242,11 +242,11 @@ public final class NotificationIdeAcceptance implements ApplicationStarter {
     check("CANCELLED_TAB_REQUEST_STARTED",fixture.entered.await(15,TimeUnit.SECONDS));
     await("pending editor registered",()->editor(p,990104)!=null&&field(editor(p,990104).getComponent(),"openRequest")!=null);
     LinuxDoTopicFileEditor pending=edt(()->editor(p,990104));
-    edt(()->{FileEditorManager.getInstance(p).openFile(original.getFile(),true);return null;});
+    edt(()->{new OpenFileDescriptor(p,original.getFile()).navigate(true);return null;});
     await("another tab selected",()->FileEditorManager.getInstance(p).getSelectedEditor()==original);
     check("TAB_DESELECT_CANCELS_PENDING_CONFIRMATION",edt(()->field(pending.getComponent(),"openRequest")==null));
     fixture.unblock();await("cancelled tab body finishes",()->field(pending.getComponent(),"currentTopic")!=null);
-    edt(()->{FileEditorManager.getInstance(p).openFile(pending.getFile(),true);return null;});
+    edt(()->{new OpenFileDescriptor(p,pending.getFile()).navigate(true);return null;});
     await("cancelled tab visible again",()->pending.getComponent().isShowing());Thread.sleep(400);
     check("TAB_RESELECTION_CANNOT_MARK_CANCELLED_NOTIFICATION",fixture.writes.get()==before&&!fixture.read(191)&&!n.isExpired());
     balloonAction(p,n,0);await("new action after tab cancellation",()->fixture.read(191)&&n.isExpired());check("TAB_CANCELLATION_CAN_RETRY_WITH_NEW_REQUEST",true);

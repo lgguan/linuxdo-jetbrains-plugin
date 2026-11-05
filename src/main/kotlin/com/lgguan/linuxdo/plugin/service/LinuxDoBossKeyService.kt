@@ -1,6 +1,7 @@
 package com.lgguan.linuxdo.plugin.service
 
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
@@ -28,8 +29,8 @@ class LinuxDoBossKeyService(private val project: Project) {
         val previous = session
         if (previous != null) {
             session = null
-            previous.topics.filter { it.isValid }.forEach { manager.openFile(it, false) }
-            previous.selected?.takeIf { it.isValid && manager.isFileOpen(it) }?.let { manager.openFile(it, true) }
+            previous.topics.filter { it.isValid }.forEach { OpenFileDescriptor(project, it).navigate(false) }
+            previous.selected?.takeIf { it.isValid && manager.isFileOpen(it) }?.let { OpenFileDescriptor(project, it).navigate(true) }
             if (previous.listVisible) toolWindow?.show()
             return
         }

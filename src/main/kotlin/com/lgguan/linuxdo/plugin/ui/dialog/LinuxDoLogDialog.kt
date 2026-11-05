@@ -1,8 +1,8 @@
-﻿package com.lgguan.linuxdo.plugin.ui.dialog
+package com.lgguan.linuxdo.plugin.ui.dialog
 
 import com.lgguan.linuxdo.plugin.common.LinuxDoLog
 import com.intellij.ide.actions.RevealFileAction
-import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
@@ -110,7 +110,7 @@ class LinuxDoLogDialog(private val myProject: Project?) : DialogWrapper(myProjec
         }
         val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
         if (virtualFile != null && myProject != null) {
-            FileEditorManager.getInstance(myProject).openFile(virtualFile, true)
+            OpenFileDescriptor(myProject, virtualFile).navigate(true)
             close(OK_EXIT_CODE)
         } else if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
             Desktop.getDesktop().open(file)
