@@ -15,7 +15,7 @@ object LinuxDoEditorOpener {
         onComplete: ((TopicOpenResult) -> Unit)? = null
     ) {
         val version = com.lgguan.linuxdo.plugin.net.SessionEpoch.current
-        ApplicationManager.getApplication().invokeLater {
+        ApplicationManager.getApplication()?.invokeLater {
             if (project.isDisposed || version != com.lgguan.linuxdo.plugin.net.SessionEpoch.current ||
                 com.lgguan.linuxdo.plugin.service.LinuxDoBossKeyService.getInstance(project).isHidden) {
                 onComplete?.invoke(TopicOpenResult.CANCELLED)

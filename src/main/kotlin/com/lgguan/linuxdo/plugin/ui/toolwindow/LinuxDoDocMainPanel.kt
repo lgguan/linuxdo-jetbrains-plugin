@@ -1,4 +1,4 @@
-﻿package com.lgguan.linuxdo.plugin.ui.toolwindow
+package com.lgguan.linuxdo.plugin.ui.toolwindow
 
 import com.lgguan.linuxdo.plugin.editor.LinuxDoEditorOpener
 import com.intellij.openapi.project.Project
@@ -28,6 +28,10 @@ class LinuxDoDocMainPanel(private val project: Project) : JPanel(BorderLayout())
     }
 
     fun refreshAll() {
-        if(issueListPanel.personalView) issueListPanel.personalContentPanel.refreshCurrent() else issueListPanel.loadInitialData()
+        when (issueListPanel.currentModule) {
+            IssueListPanel.MainModule.FORUM -> issueListPanel.loadInitialData()
+            IssueListPanel.MainModule.APPS -> issueListPanel.appSquarePanel.reload()
+            IssueListPanel.MainModule.MY -> issueListPanel.personalContentPanel.refreshCurrent()
+        }
     }
 }

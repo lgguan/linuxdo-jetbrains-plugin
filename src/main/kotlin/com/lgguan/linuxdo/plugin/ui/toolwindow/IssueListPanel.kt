@@ -62,28 +62,51 @@ class IssueListPanel(
             return "${topic.title} — ${topic.lastPostedAt ?: topic.bumpedAt ?: topic.createdAt ?: "时间未知"}"
         }
     }
+    enum class MainModule {
+        FORUM,
+        APPS,
+        MY
+    }
+
     private val listScrollPane = JBScrollPane(topicList)
     val personalContentPanel = PersonalContentPanel(project)
+    val appSquarePanel = AppSquarePanel(project)
     private val contentViews = JPanel(CardLayout())
     private val forumContent = JPanel(BorderLayout())
     private val forumControls = JPanel()
     private val forumViewButton = ModuleNavigationButton("论坛", AllIcons.Toolwindows.ToolWindowMessages).apply {
         isSelected = true
-        addActionListener { selectPersonalView(false) }
+        addActionListener { selectModule(MainModule.FORUM) }
+    }
+    private val appsViewButton = ModuleNavigationButton("应用", AllIcons.Nodes.Plugin).apply {
+        addActionListener { selectModule(MainModule.APPS) }
     }
     private val personalViewButton = ModuleNavigationButton("我的", AllIcons.General.User).apply {
-        addActionListener { selectPersonalView(true) }
+        addActionListener { selectModule(MainModule.MY) }
     }
-    var personalView = false
+    var currentModule = MainModule.FORUM
         private set
+    var personalView: Boolean
+        get() = currentModule == MainModule.MY
+        set(value) { selectModule(if (value) MainModule.MY else MainModule.FORUM) }
+
     fun selectPersonalView(value: Boolean) {
-        personalView = value
-        forumViewButton.isSelected = !value
-        personalViewButton.isSelected = value
-        forumControls.isVisible = !value
-        (contentViews.layout as CardLayout).show(contentViews, if(value) "MY" else "FORUM")
-        personalContentPanel.setActive(value)
-        revalidate(); repaint()
+        selectModule(if (value) MainModule.MY else MainModule.FORUM)
+    }
+
+    fun selectModule(module: MainModule) {
+        currentModule = module
+        forumViewButton.isSelected = (module == MainModule.FORUM)
+        appsViewButton.isSelected = (module == MainModule.APPS)
+        personalViewButton.isSelected = (module == MainModule.MY)
+        forumControls.isVisible = (module == MainModule.FORUM)
+        (contentViews.layout as CardLayout).show(contentViews, module.name)
+        personalContentPanel.setActive(module == MainModule.MY)
+        if (module == MainModule.APPS) {
+            appSquarePanel.onActivated()
+        }
+        revalidate()
+        repaint()
     }
     private var displayedCondition: String? = null
 
@@ -317,8 +340,9 @@ class IssueListPanel(
         val row1 = JPanel(BorderLayout(4, 0))
         val authBox = JPanel(FlowLayout(FlowLayout.LEFT, 2, 0))
         val moduleNavigation = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(2), 0)).apply {
-            ButtonGroup().apply { add(forumViewButton); add(personalViewButton) }
+            ButtonGroup().apply { add(forumViewButton); add(appsViewButton); add(personalViewButton) }
             add(forumViewButton)
+            add(appsViewButton)
             add(personalViewButton)
             border = JBUI.Borders.emptyRight(4)
         }
@@ -395,8 +419,9 @@ class IssueListPanel(
         bottomPanel.add(loadMoreButton, BorderLayout.CENTER)
         loadMoreButton.addActionListener { loadMore() }
         forumContent.add(bottomPanel, BorderLayout.SOUTH)
-        contentViews.add(forumContent, "FORUM")
-        contentViews.add(personalContentPanel, "MY")
+        contentViews.add(forumContent, MainModule.FORUM.name)
+        contentViews.add(appSquarePanel, MainModule.APPS.name)
+        contentViews.add(personalContentPanel, MainModule.MY.name)
         add(contentViews, BorderLayout.CENTER)
 
         updateAuthDisplay()
@@ -1075,6 +1100,7 @@ class IssueListPanel(
     }
     override fun dispose() {
         personalContentPanel.dispose()
+        appSquarePanel.dispose()
         authRefreshTimer.stop()
         disposed = true
         requestGeneration++

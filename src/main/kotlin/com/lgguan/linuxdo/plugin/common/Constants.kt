@@ -2,6 +2,7 @@ package com.lgguan.linuxdo.plugin.common
 
 object Constants {
     const val DEFAULT_BASE_URL = "https://linux.do"
+    const val APPS_URL = "$DEFAULT_BASE_URL/apps"
     const val TOOL_WINDOW_ID = "API Docs"
 
     val DEFAULT_USER_AGENT: String get() = BrowserIdentity.defaultUserAgent()
