@@ -9,7 +9,12 @@ import com.lgguan.linuxdo.plugin.net.CloudflareBypassService
 import com.lgguan.linuxdo.plugin.net.LinuxDoHttpClient
 import com.lgguan.linuxdo.plugin.net.LoginCookieSupport
 import com.lgguan.linuxdo.plugin.service.LinuxDoAuthService
+import com.lgguan.linuxdo.plugin.theme.EditorColorSchemeAdapter
 import com.google.gson.Gson
+import com.intellij.ide.ui.LafManagerListener
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.editor.colors.EditorColorsListener
+import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.util.Disposer
@@ -31,9 +36,28 @@ import javax.swing.JPanel
 import javax.swing.Timer
 
 class LoginAuthDialog(
-    private val project: Project? = null,
+    private val project: Project?,
+    val initialMode: AuthMode,
     private val onSuccessfulAuth: (() -> Unit)? = null
 ) : DialogWrapper(project, true) {
+
+    constructor(
+        project: Project? = null,
+        onSuccessfulAuth: (() -> Unit)? = null
+    ) : this(
+        project,
+        if (LinuxDoAuthService.getInstance().isLoggedIn) AuthMode.CHALLENGE else AuthMode.LOGIN,
+        onSuccessfulAuth
+    )
+
+    enum class AuthMode {
+        LOGIN,
+        CHALLENGE
+    }
+
+    @Volatile
+    var currentMode: AuthMode = initialMode
+        private set
     private val gson = Gson()
     private var browser: JBCefBrowser? = null
     private var uaQuery: JBCefJSQuery? = null
@@ -104,8 +128,12 @@ class LoginAuthDialog(
     }
 
     init {
-        title = "Authentication / Connect to Remote (Linux Do)"
-        setOKButtonText("保存并进入论坛")
+        title = if (currentMode == AuthMode.CHALLENGE) {
+            "Cloudflare 人机安全验证 (Security Challenge)"
+        } else {
+            "Authentication / Connect to Remote (Linux Do)"
+        }
+        setOKButtonText(if (currentMode == AuthMode.CHALLENGE) "完成验证" else "保存并进入论坛")
         setCancelButtonText("取消")
         init()
         pollTimer = Timer(1500) {
@@ -113,132 +141,13 @@ class LoginAuthDialog(
         }.apply { start() }
     }
 
-    private fun isManualTab() = tabs.getTitleAt(tabs.selectedIndex) == "手动粘贴 Cookie"
+    private fun isManualTab() = tabs.tabCount > 1 && tabs.selectedIndex >= 0 &&
+        tabs.getTitleAt(tabs.selectedIndex) == "手动粘贴 Cookie"
 
-    override fun createCenterPanel(): JComponent {
-        tabs.preferredSize = Dimension(1020, 750)
-        if (com.lgguan.linuxdo.plugin.net.IsolatedCefRuntime.isSupported()) {
-            tabs.addTab("内置浏览器登录 / 验证", JBLabel("正在启动登录浏览器..."))
-            com.lgguan.linuxdo.plugin.net.IsolatedCefRuntime.prepare { prepared ->
-                if (closed) return@prepare
-                if (prepared.isFailure) {
-                    tabs.setComponentAt(0, JBLabel("浏览器启动失败，可切换至手动粘贴 Cookie"))
-                    return@prepare
-                }
-            val web = JBCefBrowser(prepared.getOrThrow())
-            browser = web
-            com.lgguan.linuxdo.plugin.net.JcefNetworkTrace.install(web, "login-${com.lgguan.linuxdo.plugin.net.NetworkTrace.newId()}")
-            Disposer.register(disposable, web)
-
-            val uQuery = JBCefJSQuery.create(web)
-            uaQuery = uQuery
-            Disposer.register(disposable, uQuery)
-            uQuery.addHandler { userAgent ->
-                if (!closed && userAgent.startsWith("Mozilla/") && userAgent.length < 1024 &&
-                    !userAgent.contains('\r') && !userAgent.contains('\n')) {
-                    LinuxDoSettingsState.getInstance().userAgent = userAgent
-                    LinuxDoHttpClient.rebuildClient()
-                }
-                null
-            }
-
-            val usrQuery = JBCefJSQuery.create(web)
-            userQuery = usrQuery
-            Disposer.register(disposable, usrQuery)
-            usrQuery.addHandler { json ->
-                if (!closed && !json.isNullOrBlank()) {
-                    try {
-                        val user = gson.fromJson(json, UserInfo::class.java)
-                        if (user != null && user.username.isNotBlank()) {
-                            browserExtractedUser = user
-                            LinuxDoLog.info("Detected authenticated browser user (present=true)")
-                            invokeLoginUiLater {
-                                if (!closed && !saving && !isManualTab()) {
-                                    liveStatusLabel.text = "已检测到登录账号 @${user.username}，点击「保存并进入论坛」"
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        LinuxDoLog.warn("Failed to parse user from browser DOM: ${com.lgguan.linuxdo.plugin.net.NetworkTrace.errorType(e)}")
-                    }
-                }
-                null
-            }
-
-            web.jbCefClient.addLoadHandler(object : CefLoadHandlerAdapter() {
-                override fun onLoadEnd(b: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
-                    if (frame?.isMain == true && LoginCookieSupport.isForumUrl(frame.url)) {
-                        b?.executeJavaScript(uQuery.inject("navigator.userAgent"), frame.url, 0)
-                        b?.executeJavaScript(usrQuery.inject(EXTRACT_USER_JS), frame.url, 0)
-                        invokeLoginUiLater {
-                            if (!closed && !saving && !isManualTab()) syncCookies()
-                        }
-                    }
-                }
-
-                override fun onLoadError(
-                    cefBrowser: CefBrowser?,
-                    frame: CefFrame?,
-                    errorCode: org.cef.handler.CefLoadHandler.ErrorCode?,
-                    errorText: String?,
-                    failedUrl: String?
-                ) {
-                    if (frame?.isMain == true) {
-                        // Ignore ERR_ABORTED (-3) as it is triggered normally during page redirects and Cloudflare verification
-                        if (errorCode == org.cef.handler.CefLoadHandler.ErrorCode.ERR_ABORTED) {
-                            return
-                        }
-                        LinuxDoLog.warn("LoginAuthDialog: failed to load $failedUrl: $errorText ($errorCode)")
-                        if (!reloadAttempted && (errorCode == org.cef.handler.CefLoadHandler.ErrorCode.ERR_CONNECTION_TIMED_OUT ||
-                            errorCode == org.cef.handler.CefLoadHandler.ErrorCode.ERR_NAME_NOT_RESOLVED)) {
-                            reloadAttempted = true
-                            invokeLoginUiLater {
-                                if (!closed && !saving && !isManualTab()) {
-                                    liveStatusLabel.text = "<html>浏览器连接失败 ($errorCode)，正在重试一次。</html>"
-                                }
-                            }
-                            retryTimer = Timer(2000) {
-                                (it.source as? Timer)?.stop()
-                                if (!closed && !saving && !isManualTab()) {
-                                    cefBrowser?.reload()
-                                }
-                            }.apply { isRepeats = false; start() }
-                            return
-                        }
-                        invokeLoginUiLater {
-                            if (!closed && !saving && !isManualTab()) {
-                                liveStatusLabel.text = "<html>插件独立浏览器连接失败 ($errorCode)，请检查本插件的 DoH 地址和引导 IP。</html>"
-                            }
-                        }
-                    }
-                }
-            }, web.cefBrowser)
-
-            val toolbar = JPanel(FlowLayout(FlowLayout.RIGHT, 6, 0))
-            toolbar.add(JButton("刷新页面").apply {
-                addActionListener { if (!saving) { retryTimer?.stop(); reloadAttempted = false; web.cefBrowser.reload() } }
-            })
-            toolbar.add(JButton("退出当前网页登录 / 切换账号").apply {
-                addActionListener {
-                    if (!saving && !syncing) {
-                        LinuxDoAuthService.getInstance().logout(web)
-                        browserExtractedUser = null
-                        web.loadURL("https://linux.do/login")
-                        liveStatusLabel.text = "已清除登录状态，请重新登录"
-                    }
-                }
-            })
-            val panel = JPanel(BorderLayout())
-            panel.add(toolbar, BorderLayout.NORTH)
-            panel.add(web.component, BorderLayout.CENTER)
-            tabs.setComponentAt(0, panel)
-            web.loadURL("https://linux.do/login")
-                    }
-        }
-
-        val manualPanel = JPanel(BorderLayout(0, 10))
-        manualPanel.border = JBUI.Borders.empty(16)
-        manualPanel.add(JBLabel(
+    private fun createManualPanel(): JPanel {
+        val panel = JPanel(BorderLayout(0, 10))
+        panel.border = JBUI.Borders.empty(16)
+        panel.add(JBLabel(
             "<html><b>从已登录的 Chrome / Edge 复制 Cookie：</b><br>" +
                 "F12 → Network / 网络 → 刷新页面 → 选择 linux.do 请求 → Request Headers → Cookie。<br>" +
                 "请复制完整 Cookie，包含 <code>_t</code>；公开话题也可仅包含 <code>cf_clearance</code> 进行免密浏览。<br>" +
@@ -247,8 +156,207 @@ class LoginAuthDialog(
         manualCookieArea.lineWrap = true
         manualCookieArea.wrapStyleWord = true
         manualCookieArea.emptyText.text = "_t=...; _forum_session=...; cf_clearance=..."
-        manualPanel.add(manualCookieArea, BorderLayout.CENTER)
-        tabs.addTab("手动粘贴 Cookie", manualPanel)
+        panel.add(manualCookieArea, BorderLayout.CENTER)
+        return panel
+    }
+
+    private fun setupManualTab() {
+        if (tabs.tabCount < 2) {
+            tabs.addTab("手动粘贴 Cookie", createManualPanel())
+        }
+    }
+
+    private fun switchToLoginMode(web: JBCefBrowser) {
+        currentMode = AuthMode.LOGIN
+        title = "Authentication / Connect to Remote (Linux Do)"
+        setOKButtonText("保存并进入论坛")
+        guestButton.isVisible = true
+        tabs.setTitleAt(0, "内置浏览器登录 / 验证")
+        setupManualTab()
+        LinuxDoAuthService.getInstance().logout(web)
+        browserExtractedUser = null
+        web.loadURL("https://linux.do/login")
+        liveStatusLabel.text = "已切换为登录模式，请在上方输入账号登录"
+    }
+
+    override fun createCenterPanel(): JComponent {
+        tabs.preferredSize = Dimension(1020, 750)
+        val initialTabTitle = if (currentMode == AuthMode.CHALLENGE) "Cloudflare 人机安全验证" else "内置浏览器登录 / 验证"
+        if (com.lgguan.linuxdo.plugin.net.IsolatedCefRuntime.isSupported()) {
+            tabs.addTab(initialTabTitle, JBLabel("正在启动安全验证浏览器..."))
+            com.lgguan.linuxdo.plugin.net.IsolatedCefRuntime.prepare { prepared ->
+                if (closed) return@prepare
+                if (prepared.isFailure) {
+                    tabs.setComponentAt(0, JBLabel("浏览器启动失败，可切换至手动粘贴 Cookie"))
+                    setupManualTab()
+                    return@prepare
+                }
+                val web = JBCefBrowser(prepared.getOrThrow())
+                browser = web
+                com.lgguan.linuxdo.plugin.net.JcefNetworkTrace.install(web, "auth-${com.lgguan.linuxdo.plugin.net.NetworkTrace.newId()}")
+                Disposer.register(disposable, web)
+
+                // 1. Theme synchronization: Follow IDE light/dark mode
+                val isDark = try {
+                    EditorColorSchemeAdapter.getCurrentThemeColors().isDark
+                } catch (_: Throwable) {
+                    false
+                }
+                web.syncTheme(isDark)
+
+                runCatching {
+                    val connection = ApplicationManager.getApplication()?.messageBus?.connect(disposable)
+                    connection?.subscribe(EditorColorsManager.TOPIC, EditorColorsListener {
+                        val dark = EditorColorSchemeAdapter.getCurrentThemeColors().isDark
+                        web.syncTheme(dark)
+                        web.executeThemeScript(dark)
+                    })
+                    connection?.subscribe(LafManagerListener.TOPIC, LafManagerListener {
+                        val dark = EditorColorSchemeAdapter.getCurrentThemeColors().isDark
+                        web.syncTheme(dark)
+                        web.executeThemeScript(dark)
+                    })
+                }
+
+                val uQuery = JBCefJSQuery.create(web)
+                uaQuery = uQuery
+                Disposer.register(disposable, uQuery)
+                uQuery.addHandler { userAgent ->
+                    if (!closed && userAgent.startsWith("Mozilla/") && userAgent.length < 1024 &&
+                        !userAgent.contains('\r') && !userAgent.contains('\n')) {
+                        LinuxDoSettingsState.getInstance().userAgent = userAgent
+                        LinuxDoHttpClient.rebuildClient()
+                    }
+                    null
+                }
+
+                val usrQuery = JBCefJSQuery.create(web)
+                userQuery = usrQuery
+                Disposer.register(disposable, usrQuery)
+                usrQuery.addHandler { json ->
+                    if (!closed && !json.isNullOrBlank()) {
+                        try {
+                            val user = gson.fromJson(json, UserInfo::class.java)
+                            if (user != null && user.username.isNotBlank()) {
+                                browserExtractedUser = user
+                                LinuxDoLog.info("Detected authenticated browser user (present=true)")
+                                invokeLoginUiLater {
+                                    if (!closed && !saving && !isManualTab()) {
+                                        if (currentMode == AuthMode.LOGIN) {
+                                            liveStatusLabel.text = "已检测到登录账号 @${user.username}，点击「保存并进入论坛」"
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            LinuxDoLog.warn("Failed to parse user from browser DOM: ${com.lgguan.linuxdo.plugin.net.NetworkTrace.errorType(e)}")
+                        }
+                    }
+                    null
+                }
+
+                web.jbCefClient.addLoadHandler(object : CefLoadHandlerAdapter() {
+                    override fun onLoadEnd(b: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
+                        if (frame?.isMain == true && LoginCookieSupport.isForumUrl(frame.url)) {
+                            b?.executeJavaScript(uQuery.inject("navigator.userAgent"), frame.url, 0)
+                            b?.executeJavaScript(usrQuery.inject(EXTRACT_USER_JS), frame.url, 0)
+
+                            val currentDark = try {
+                                EditorColorSchemeAdapter.getCurrentThemeColors().isDark
+                            } catch (_: Throwable) {
+                                false
+                            }
+                            web.executeThemeScript(currentDark)
+
+                            invokeLoginUiLater {
+                                if (!closed && !saving && !isManualTab()) syncCookies()
+                            }
+                        }
+                    }
+
+                    override fun onLoadError(
+                        cefBrowser: CefBrowser?,
+                        frame: CefFrame?,
+                        errorCode: org.cef.handler.CefLoadHandler.ErrorCode?,
+                        errorText: String?,
+                        failedUrl: String?
+                    ) {
+                        if (frame?.isMain == true) {
+                            if (errorCode == org.cef.handler.CefLoadHandler.ErrorCode.ERR_ABORTED) return
+                            LinuxDoLog.warn("LoginAuthDialog: failed to load $failedUrl: $errorText ($errorCode)")
+                            if (!reloadAttempted && (errorCode == org.cef.handler.CefLoadHandler.ErrorCode.ERR_CONNECTION_TIMED_OUT ||
+                                errorCode == org.cef.handler.CefLoadHandler.ErrorCode.ERR_NAME_NOT_RESOLVED)) {
+                                reloadAttempted = true
+                                invokeLoginUiLater {
+                                    if (!closed && !saving && !isManualTab()) {
+                                        liveStatusLabel.text = "<html>浏览器连接失败 ($errorCode)，正在重试一次。</html>"
+                                    }
+                                }
+                                retryTimer = Timer(2000) {
+                                    (it.source as? Timer)?.stop()
+                                    if (!closed && !saving && !isManualTab()) {
+                                        cefBrowser?.reload()
+                                    }
+                                }.apply { isRepeats = false; start() }
+                                return
+                            }
+                            invokeLoginUiLater {
+                                if (!closed && !saving && !isManualTab()) {
+                                    liveStatusLabel.text = "<html>插件独立浏览器连接失败 ($errorCode)，请检查本插件的 DoH 地址和引导 IP。</html>"
+                                }
+                            }
+                        }
+                    }
+                }, web.cefBrowser)
+
+                val toolbar = JPanel(FlowLayout(FlowLayout.RIGHT, 6, 0))
+                toolbar.add(JButton("刷新页面").apply {
+                    addActionListener { if (!saving) { retryTimer?.stop(); reloadAttempted = false; web.cefBrowser.reload() } }
+                })
+                if (currentMode == AuthMode.CHALLENGE) {
+                    toolbar.add(JButton("切换为账号登录").apply {
+                        addActionListener {
+                            if (!saving && !syncing) {
+                                switchToLoginMode(web)
+                            }
+                        }
+                    })
+                } else {
+                    toolbar.add(JButton("退出当前网页登录 / 切换账号").apply {
+                        addActionListener {
+                            if (!saving && !syncing) {
+                                LinuxDoAuthService.getInstance().logout(web)
+                                browserExtractedUser = null
+                                web.loadURL("https://linux.do/login")
+                                liveStatusLabel.text = "已清除登录状态，请重新登录"
+                            }
+                        }
+                    })
+                }
+                val panel = JPanel(BorderLayout())
+                panel.add(toolbar, BorderLayout.NORTH)
+                panel.add(web.component, BorderLayout.CENTER)
+                tabs.setComponentAt(0, panel)
+
+                // 2. Load appropriate URL
+                if (currentMode == AuthMode.CHALLENGE) {
+                    // Pre-sync existing session cookies into browser before loading forum base URL
+                    val cookies = LinuxDoHttpClient.cookieJar.loadForRequest(LoginCookieSupport.forumUrl)
+                        .filter(LoginCookieSupport::canRestoreToBrowser)
+                    val mgr = web.jbCefCookieManager
+                    for (c in cookies) {
+                        mgr.setCookie("https://${c.domain}/", LoginCookieSupport.toJcefCookie(c))
+                    }
+                    web.loadURL(Constants.DEFAULT_BASE_URL)
+                } else {
+                    web.loadURL("https://linux.do/login")
+                }
+            }
+        }
+
+        if (currentMode == AuthMode.LOGIN) {
+            setupManualTab()
+        }
         return tabs
     }
 
@@ -263,6 +371,18 @@ class LoginAuthDialog(
                 if (!saving && !isManualTab()) syncCookies()
             }
         })
+        if (currentMode == AuthMode.CHALLENGE) {
+            guestButton.isVisible = false
+            val user = LinuxDoAuthService.getInstance().currentUser
+            liveStatusLabel.text = if (user != null) {
+                "已登录账号 @${user.username}，请完成上方 Cloudflare 人机验证"
+            } else {
+                "当前处于已登录状态，请完成上方 Cloudflare 人机验证"
+            }
+        } else {
+            guestButton.isVisible = true
+            liveStatusLabel.text = "请在内置浏览器完成登录或人机验证，或手动粘贴 Cookie"
+        }
         actions.add(guestButton)
         actions.add(createJButtonForAction(okAction))
         actions.add(createJButtonForAction(cancelAction))
@@ -293,17 +413,32 @@ class LoginAuthDialog(
                 val jar = LinuxDoHttpClient.cookieJar
                 val hasSession = jar.hasValidSession()
                 val hasCf = jar.getCookie(Constants.COOKIE_CF_CLEARANCE) != null
-                liveStatusLabel.text = when {
-                    browserExtractedUser != null ->
-                        "已识别登录用户 @${browserExtractedUser?.username}，点击「保存并进入论坛」"
-                    hasSession ->
-                        "已捕获登录凭证 _t，点击「保存并进入论坛」"
-                    hasCf ->
-                        "Cloudflare 验证已通过！可点击「以游客身份浏览」或继续登录"
-                    count > 0 ->
-                        "已捕获 $count 个 Cookie，请继续登录或通过验证"
-                    else ->
-                        "尚未获取 Cookie，请在上方完成页面加载或登录"
+                if (currentMode == AuthMode.CHALLENGE) {
+                    if (hasCf) {
+                        liveStatusLabel.text = "Cloudflare 人机验证已通过！正在恢复..."
+                        Timer(400) {
+                            (it.source as? Timer)?.stop()
+                            if (!closed) finishAndClose()
+                        }.apply { isRepeats = false; start() }
+                        return@syncCookiesFromJcef
+                    } else {
+                        val user = LinuxDoAuthService.getInstance().currentUser
+                        val userDesc = if (user != null) "已登录账号 @${user.username}" else "当前处于已登录状态"
+                        liveStatusLabel.text = "$userDesc，正在等待完成 Cloudflare 人机验证..."
+                    }
+                } else {
+                    liveStatusLabel.text = when {
+                        browserExtractedUser != null ->
+                            "已识别登录用户 @${browserExtractedUser?.username}，点击「保存并进入论坛」"
+                        hasSession ->
+                            "已捕获登录凭证 _t，点击「保存并进入论坛」"
+                        hasCf ->
+                            "Cloudflare 验证已通过！可点击「以游客身份浏览」或继续登录"
+                        count > 0 ->
+                            "已捕获 $count 个 Cookie，请继续登录或通过验证"
+                        else ->
+                            "尚未获取 Cookie，请在上方完成页面加载或登录"
+                    }
                 }
             }
             val callbacks = syncCallbacks.toList()
@@ -332,6 +467,27 @@ class LoginAuthDialog(
 
     override fun doOKAction() {
         if (saving) return
+        if (currentMode == AuthMode.CHALLENGE) {
+            val jar = LinuxDoHttpClient.cookieJar
+            if (jar.getCookie(Constants.COOKIE_CF_CLEARANCE) != null) {
+                finishAndClose()
+                return
+            }
+            saving = true
+            isOKActionEnabled = false
+            liveStatusLabel.text = "正在确认 Cloudflare 验证凭证..."
+            syncCookies {
+                if (closed) return@syncCookies
+                if (LinuxDoHttpClient.cookieJar.getCookie(Constants.COOKIE_CF_CLEARANCE) != null) {
+                    finishAndClose()
+                } else {
+                    saving = false
+                    isOKActionEnabled = true
+                    setErrorText("尚未检测到 Cloudflare 验证凭证，请在页面完成人机验证后再试。")
+                }
+            }
+            return
+        }
         var importedCookies: List<okhttp3.Cookie>? = null
         if (isManualTab()) {
             val cookies = LoginCookieSupport.parseHeader(manualCookieArea.text)

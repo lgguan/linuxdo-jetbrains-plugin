@@ -512,6 +512,10 @@ class IssueListPanel(
                 emptySecondaryBtn.text = "配置网络代理 / 查看诊断"
                 emptySecondaryBtn.actionListeners.forEach { emptySecondaryBtn.removeActionListener(it) }
                 emptySecondaryBtn.addActionListener { openNetworkOrProxyDiagnostic() }
+            } else if (isCf) {
+                emptySecondaryBtn.text = "前往人机验证"
+                emptySecondaryBtn.actionListeners.forEach { emptySecondaryBtn.removeActionListener(it) }
+                emptySecondaryBtn.addActionListener { openChallengeOrLoginDialog() }
             } else {
                 emptySecondaryBtn.text = "登录账号 / 切换网络"
                 emptySecondaryBtn.actionListeners.forEach { emptySecondaryBtn.removeActionListener(it) }
@@ -585,7 +589,7 @@ class IssueListPanel(
                 else -> "加载失败，已保留原列表"
             }
             loadStatusLabel.toolTipText = formatErrorDisplay(error.message)
-            retryRequest = if (isCf) ({ openLoginDialog() }) else retry
+            retryRequest = if (isCf) ({ openChallengeOrLoginDialog() }) else retry
             retryButton.text = if (isCf) "前往验证" else "重试"
             retryButton.isVisible = true
             loadStatusPanel.isVisible = true
@@ -736,9 +740,24 @@ class IssueListPanel(
         }
     }
 
+    private fun openChallengeOrLoginDialog() {
+        try {
+            val mode = if (LinuxDoAuthService.getInstance().isLoggedIn) LoginAuthDialog.AuthMode.CHALLENGE else LoginAuthDialog.AuthMode.LOGIN
+            val dialog = LoginAuthDialog(project, mode) {
+                updateAuthDisplay()
+                refreshAfterAuthentication()
+            }
+            dialog.show()
+            updateAuthDisplay()
+        } catch (t: Throwable) {
+            com.intellij.openapi.diagnostic.Logger.getInstance(IssueListPanel::class.java).error("Failed to open auth/challenge dialog", t)
+            Messages.showErrorDialog(project, "打开验证界面失败: ${t.message ?: t.javaClass.simpleName}", "验证错误")
+        }
+    }
+
     private fun openLoginDialog() {
         try {
-            val dialog = LoginAuthDialog(project) {
+            val dialog = LoginAuthDialog(project, LoginAuthDialog.AuthMode.LOGIN) {
                 updateAuthDisplay()
                 refreshAfterAuthentication()
             }

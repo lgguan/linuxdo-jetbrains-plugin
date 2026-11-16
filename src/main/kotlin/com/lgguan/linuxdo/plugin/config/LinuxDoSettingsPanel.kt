@@ -310,7 +310,7 @@ class LinuxDoSettingsPanel : com.intellij.openapi.Disposable {
         }
 
         loginButton.addActionListener {
-            val dialog = LoginAuthDialog(null) {
+            val dialog = LoginAuthDialog(null, LoginAuthDialog.AuthMode.LOGIN) {
                 updateAuthDisplay()
             }
             dialog.show()

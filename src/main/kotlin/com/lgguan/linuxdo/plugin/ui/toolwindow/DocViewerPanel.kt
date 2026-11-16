@@ -771,7 +771,9 @@ class DocViewerPanel(private val project: Project) : JPanel(BorderLayout()), com
     }
 
     private fun openAuthDialog() {
-        val dialog = LoginAuthDialog(project) {
+        val mode = if (com.lgguan.linuxdo.plugin.service.LinuxDoAuthService.getInstance().isLoggedIn)
+            LoginAuthDialog.AuthMode.CHALLENGE else LoginAuthDialog.AuthMode.LOGIN
+        val dialog = LoginAuthDialog(project, mode) {
             reloadCurrentTopic()
         }
         dialog.show()

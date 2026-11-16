@@ -25,7 +25,7 @@ class CreateTopicAction : AnAction() {
                 Messages.getQuestionIcon()
             )
             if (choice == Messages.YES) {
-                LoginAuthDialog(project) {
+                LoginAuthDialog(project, LoginAuthDialog.AuthMode.LOGIN) {
                     if (authService.isLoggedIn) {
                         openCreateDialog(project)
                     }
