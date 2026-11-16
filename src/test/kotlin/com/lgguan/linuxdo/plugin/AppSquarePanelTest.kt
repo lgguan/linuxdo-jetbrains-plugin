@@ -1,5 +1,7 @@
 package com.lgguan.linuxdo.plugin
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
 import com.intellij.openapi.project.Project
 import com.intellij.testFramework.LightPlatformTestCase
 import com.lgguan.linuxdo.plugin.common.Constants
@@ -84,5 +86,31 @@ class AppSquarePanelTest {
         assertTrue(modules.contains(IssueListPanel.MainModule.FORUM))
         assertTrue(modules.contains(IssueListPanel.MainModule.APPS))
         assertTrue(modules.contains(IssueListPanel.MainModule.MY))
+    }
+
+    @Test
+    fun testThemeSynchronizationAndCookie() {
+        val project = mockProject()
+        val panel = AppSquarePanel(project)
+
+        // 1. Sync dark mode cookie
+        panel.syncCookieJar(isDark = true)
+        val httpUrl = "https://linux.do/".toHttpUrl()
+        val darkCookies = com.lgguan.linuxdo.plugin.net.LinuxDoHttpClient.cookieJar.loadForRequest(httpUrl)
+        val darkCookie = darkCookies.find { it.name == "forced_color_mode" }
+        assertNotNull(darkCookie)
+        assertEquals("dark", darkCookie?.value)
+
+        // 2. Sync light mode cookie
+        panel.syncCookieJar(isDark = false)
+        val lightCookies = com.lgguan.linuxdo.plugin.net.LinuxDoHttpClient.cookieJar.loadForRequest(httpUrl)
+        val lightCookie = lightCookies.find { it.name == "forced_color_mode" }
+        assertNotNull(lightCookie)
+        assertEquals("light", lightCookie?.value)
+
+        // 3. applyCurrentTheme executes safely without active browser
+        assertDoesNotThrow { panel.applyCurrentTheme() }
+
+        panel.dispose()
     }
 }

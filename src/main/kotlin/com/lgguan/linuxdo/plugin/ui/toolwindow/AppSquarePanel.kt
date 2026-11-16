@@ -2,8 +2,11 @@ package com.lgguan.linuxdo.plugin.ui.toolwindow
 
 import com.intellij.icons.AllIcons
 import com.intellij.ide.BrowserUtil
+import com.intellij.ide.ui.LafManagerListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.editor.colors.EditorColorsListener
+import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
@@ -16,6 +19,10 @@ import com.lgguan.linuxdo.plugin.common.LinuxDoLog
 import com.lgguan.linuxdo.plugin.editor.LinuxDoEditorOpener
 import com.lgguan.linuxdo.plugin.net.IsolatedCefRuntime
 import com.lgguan.linuxdo.plugin.net.LinuxDoBrowser
+import com.lgguan.linuxdo.plugin.net.LinuxDoHttpClient
+import com.lgguan.linuxdo.plugin.theme.EditorColorSchemeAdapter
+import okhttp3.Cookie
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.cef.browser.CefBrowser
 import org.cef.browser.CefFrame
 import org.cef.handler.CefLoadHandlerAdapter
@@ -136,15 +143,24 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         add(toolbar, BorderLayout.NORTH)
         centerContainer.add(loadingLabel, BorderLayout.CENTER)
         add(centerContainer, BorderLayout.CENTER)
+
+        runCatching {
+            val connection = ApplicationManager.getApplication()?.messageBus?.connect(this)
+            connection?.subscribe(EditorColorsManager.TOPIC, EditorColorsListener { applyCurrentTheme() })
+            connection?.subscribe(LafManagerListener.TOPIC, LafManagerListener { applyCurrentTheme() })
+        }
     }
 
     fun onActivated() {
         if (browser == null && !initializing && !isDisposed) {
             initBrowser()
+        } else {
+            applyCurrentTheme()
         }
     }
 
     fun reload() {
+        applyCurrentTheme()
         val b = browser
         if (b != null && !b.isDisposed) {
             b.cefBrowser.reload()
@@ -155,6 +171,7 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
 
     fun navigateTo(url: String) {
         currentUrl = url
+        applyCurrentTheme()
         val b = browser
         if (b != null && !b.isDisposed) {
             b.loadURL(url)
@@ -189,6 +206,14 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
                 browser = newBrowser
                 Disposer.register(this, newBrowser)
 
+                val isDark = try {
+                    EditorColorSchemeAdapter.getCurrentThemeColors().isDark
+                } catch (_: Throwable) {
+                    false
+                }
+                syncCookieJar(isDark)
+                newBrowser.syncTheme(isDark)
+
                 // Intercept navigation
                 newBrowser.onUserNavigation { targetUrl ->
                     handleNavigation(targetUrl)
@@ -202,7 +227,7 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
                         canGoBack: Boolean,
                         canGoForward: Boolean
                     ) {
-                        ApplicationManager.getApplication().invokeLater {
+                        ApplicationManager.getApplication()?.invokeLater {
                             if (!isDisposed) {
                                 backBtn.isEnabled = canGoBack
                                 forwardBtn.isEnabled = canGoForward
@@ -214,13 +239,21 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
                         val url = cefBrowser?.url
                         if (!url.isNullOrBlank() && !url.startsWith("about:")) {
                             currentUrl = url
-                            ApplicationManager.getApplication().invokeLater {
+                            ApplicationManager.getApplication()?.invokeLater {
                                 if (!isDisposed) {
                                     val displayUrl = if (url == Constants.APPS_URL) "应用广场" else url
                                     statusLabel.text = displayUrl
                                     statusLabel.toolTipText = url
                                 }
                             }
+                        }
+                        if (frame?.isMain == true) {
+                            val dark = try {
+                                EditorColorSchemeAdapter.getCurrentThemeColors().isDark
+                            } catch (_: Throwable) {
+                                false
+                            }
+                            newBrowser.executeThemeScript(dark)
                         }
                     }
                 }, newBrowser.cefBrowser)
@@ -274,6 +307,35 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         centerContainer.add(fallbackBox, BorderLayout.CENTER)
         centerContainer.revalidate()
         centerContainer.repaint()
+    }
+
+    fun applyCurrentTheme() {
+        val isDark = try {
+            EditorColorSchemeAdapter.getCurrentThemeColors().isDark
+        } catch (_: Throwable) {
+            false
+        }
+        syncCookieJar(isDark)
+        val b = browser
+        if (b != null && !b.isDisposed) {
+            b.syncTheme(isDark)
+            b.executeThemeScript(isDark)
+        }
+    }
+
+    internal fun syncCookieJar(isDark: Boolean) {
+        runCatching {
+            val mode = if (isDark) "dark" else "light"
+            val cookie = Cookie.Builder()
+                .domain("linux.do")
+                .path("/")
+                .name("forced_color_mode")
+                .value(mode)
+                .secure()
+                .build()
+            val httpUrl = "https://linux.do/".toHttpUrl()
+            LinuxDoHttpClient.cookieJar.saveFromResponse(httpUrl, listOf(cookie))
+        }
     }
 
     override fun dispose() {

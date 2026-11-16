@@ -411,6 +411,82 @@ class LinuxDoBrowser(val runtime: IsolatedCefRuntime = IsolatedCefRuntime.get(),
         }
     }
     fun onUserNavigation(callback: (String) -> Boolean) { navigationHandler = callback }
+
+    /** Synchronize light/dark color scheme with forum web pages via CDP and dynamic stylesheet switching. */
+    @Suppress("UNCHECKED_CAST")
+    fun syncTheme(isDark: Boolean): java.util.concurrent.CompletableFuture<Void> {
+        return nativeReadyFuture.thenCompose {
+            if (isDisposed) return@thenCompose java.util.concurrent.CompletableFuture.completedFuture<Void>(null)
+            runCatching {
+                val client = runtime.call(rawBrowser, "getDevToolsClient")
+                    ?: return@runCatching java.util.concurrent.CompletableFuture.completedFuture<Void>(null)
+                val scheme = if (isDark) "dark" else "light"
+
+                val emuParams = """{"features":[{"name":"prefers-color-scheme","value":"$scheme"}]}"""
+                val emuFuture = runtime.call(client, "executeDevToolsMethod", "Emulation.setEmulatedMedia", emuParams)
+                    as? java.util.concurrent.CompletableFuture<String>
+
+                val cookie = linkedMapOf<String, Any>(
+                    "name" to "forced_color_mode",
+                    "value" to scheme,
+                    "url" to "https://linux.do/",
+                    "domain" to ".linux.do",
+                    "path" to "/",
+                    "secure" to true,
+                    "httpOnly" to false,
+                    "expires" to (System.currentTimeMillis() / 1000.0 + 365 * 24 * 3600)
+                )
+                val cookieJson = com.google.gson.Gson().toJson(mapOf("cookies" to listOf(cookie)))
+                val cookieFuture = runtime.call(client, "executeDevToolsMethod", "Network.setCookies", cookieJson)
+                    as? java.util.concurrent.CompletableFuture<String>
+
+                executeThemeScript(isDark)
+
+                val combined = java.util.concurrent.CompletableFuture.allOf(
+                    emuFuture ?: java.util.concurrent.CompletableFuture.completedFuture(""),
+                    cookieFuture ?: java.util.concurrent.CompletableFuture.completedFuture("")
+                )
+                combined.thenAccept { }
+            }.getOrElse { java.util.concurrent.CompletableFuture.failedFuture(it) }
+        }
+    }
+
+    /** Dynamically inject script to apply theme on loaded DOM without requiring a full reload. */
+    fun executeThemeScript(isDark: Boolean) {
+        if (isDisposed) return
+        val mode = if (isDark) "dark" else "light"
+        val js = """
+            (function() {
+                try {
+                    var isDark = $isDark;
+                    var mode = '$mode';
+                    var exp = new Date(Date.now() + 365 * 86400000).toUTCString();
+                    document.cookie = 'forced_color_mode=' + mode + '; expires=' + exp + '; path=/; domain=.linux.do; SameSite=Lax; Secure';
+                    document.cookie = 'forced_color_mode=' + mode + '; expires=' + exp + '; path=/; SameSite=Lax';
+
+                    var darkLink = document.querySelector('link.dark-scheme, link#dark-color-scheme');
+                    var lightLink = document.querySelector('link.light-scheme, link#light-color-scheme');
+                    if (darkLink && lightLink) {
+                        darkLink.media = isDark ? 'all' : 'none';
+                        lightLink.media = isDark ? 'none' : 'all';
+                    }
+                    var html = document.documentElement;
+                    if (html) {
+                        html.classList.toggle('dark-scheme', isDark);
+                        html.classList.toggle('light-scheme', !isDark);
+                        html.style.colorScheme = mode;
+                        html.setAttribute('data-color-scheme', mode);
+                    }
+                    if (document.body) {
+                        document.body.setAttribute('data-color-scheme', mode);
+                    }
+                } catch(e) {}
+            })();
+        """.trimIndent()
+        try {
+            cefBrowser.executeJavaScript(js, cefBrowser.url ?: "https://linux.do/", 0)
+        } catch (_: Throwable) {}
+    }
     override fun dispose() {
         if (!disposalStarted.compareAndSet(false, true)) return
         isDisposed = true
