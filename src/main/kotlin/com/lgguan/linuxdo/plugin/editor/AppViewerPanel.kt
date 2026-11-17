@@ -395,6 +395,19 @@ class AppViewerPanel(
                     if (!enabled) {
                         if (style) style.remove();
                         window._linuxdoFocusEnabled = false;
+                        var mowRestore = document.getElementById('main-outlet-wrapper') || document.querySelector('.main-outlet-wrapper');
+                        if (mowRestore) {
+                            mowRestore.style.display = '';
+                            mowRestore.style.gridTemplateColumns = '';
+                            mowRestore.style.gridTemplateAreas = '';
+                        }
+                        var moRestore = document.getElementById('main-outlet');
+                        if (moRestore) {
+                            moRestore.style.gridArea = '';
+                            moRestore.style.gridColumn = '';
+                            moRestore.style.maxWidth = '';
+                            moRestore.style.width = '';
+                        }
                         return;
                     }
                     if (!style) {
@@ -414,17 +427,22 @@ class AppViewerPanel(
                             visibility: hidden !important;
                         }
 
-                        /* 2. 隐藏论坛左侧边栏及折叠切换按钮 */
+                        /* 2. 隐藏论坛左侧边栏并彻底移出布局流，绝不占用网格列 */
                         .sidebar-wrapper,
+                        #sidebar-wrapper,
                         aside.sidebar,
+                        aside.sidebar-wrapper,
                         .d-sidebar,
                         #d-sidebar,
                         .sidebar-toggle,
                         .d-sidebar-toggle,
                         .btn-sidebar-toggle {
                             display: none !important;
+                            position: absolute !important;
+                            left: -9999px !important;
                             width: 0 !important;
                             min-width: 0 !important;
+                            max-width: 0 !important;
                             visibility: hidden !important;
                         }
 
@@ -452,10 +470,12 @@ class AppViewerPanel(
                             display: none !important;
                         }
 
-                        /* 5. 清除顶栏和侧边栏占位并重置边距，杜绝水平滚动条 */
+                        /* 5. 清除顶栏和侧边栏变量占位，杜绝水平滚动条 */
                         :root {
                             --header-offset: 0px !important;
                             --d-sidebar-width: 0px !important;
+                            --d-sidebar-width-closed: 0px !important;
+                            --d-sidebar-inline-width: 0px !important;
                         }
 
                         *, *::before, *::after {
@@ -470,7 +490,10 @@ class AppViewerPanel(
                             overflow-x: hidden !important;
                         }
 
-                        /* 6. 单列全宽布局，消除侧边栏网格占位，确保应用容器充满主窗口宽度 */
+                        /* 6. 彻底解除 CSS Grid 侧边栏分栏，恢复全宽单列 block 布局，消除左侧空白 */
+                        html body #main-outlet-wrapper,
+                        html body .main-outlet-wrapper,
+                        #main-outlet-wrapper,
                         .main-outlet-wrapper {
                             display: block !important;
                             width: 100% !important;
@@ -478,14 +501,18 @@ class AppViewerPanel(
                             padding: 0 !important;
                             margin: 0 !important;
                             grid-template-columns: 100% !important;
+                            grid-template-areas: none !important;
                         }
 
+                        html body #main-outlet,
                         #main-outlet {
                             display: block !important;
+                            grid-area: auto !important;
+                            grid-column: 1 / -1 !important;
                             width: 100% !important;
                             max-width: 100% !important;
                             padding: 8px 16px !important;
-                            margin: 0 auto !important;
+                            margin: 0 !important;
                         }
 
                         .wrap {
@@ -495,23 +522,66 @@ class AppViewerPanel(
                         }
 
                         /* 7. 应用容器与 iframe 强制充满宽度，使小程序以完整的桌面横屏宽屏模式渲染 */
+                        html body #main-outlet > *,
                         #main-outlet > * {
                             width: 100% !important;
                             max-width: 100% !important;
+                            margin-left: 0 !important;
+                            margin-right: 0 !important;
                         }
 
+                        html body #main-outlet iframe,
                         #main-outlet iframe {
                             width: 100% !important;
                             min-width: 100% !important;
+                            max-width: 100% !important;
+                            margin-left: 0 !important;
+                            margin-right: 0 !important;
                             border: none !important;
                         }
                     `;
 
                     // DOM Observer to guarantee style persistence across Ember page transitions
+                    function applyDirectOverrides() {
+                        try {
+                            if (document.body) {
+                                document.body.classList.remove('has-sidebar');
+                            }
+                            var mow = document.getElementById('main-outlet-wrapper') || document.querySelector('.main-outlet-wrapper');
+                            if (mow) {
+                                mow.style.display = 'block';
+                                mow.style.gridTemplateColumns = '100%';
+                                mow.style.gridTemplateAreas = 'none';
+                                mow.style.width = '100%';
+                                mow.style.maxWidth = '100%';
+                                mow.style.margin = '0';
+                                mow.style.padding = '0';
+                            }
+                            var mo = document.getElementById('main-outlet');
+                            if (mo) {
+                                mo.style.gridArea = 'auto';
+                                mo.style.gridColumn = '1 / -1';
+                                mo.style.maxWidth = '100%';
+                                mo.style.width = '100%';
+                                mo.style.margin = '0';
+                                mo.style.padding = '8px 16px';
+                            }
+                            var sb = document.querySelector('.sidebar-wrapper, #d-sidebar, aside.sidebar');
+                            if (sb) {
+                                sb.style.display = 'none';
+                            }
+                        } catch(e) {}
+                    }
+
+                    applyDirectOverrides();
+
                     if (!window._linuxdoFocusObserver) {
                         window._linuxdoFocusObserver = new MutationObserver(function() {
-                            if (window._linuxdoFocusEnabled && !document.getElementById(styleId)) {
-                                (document.head || document.documentElement).appendChild(style);
+                            if (window._linuxdoFocusEnabled) {
+                                if (!document.getElementById(styleId)) {
+                                    (document.head || document.documentElement).appendChild(style);
+                                }
+                                applyDirectOverrides();
                             }
                         });
                         window._linuxdoFocusObserver.observe(document.documentElement, { childList: true, subtree: true });
@@ -532,8 +602,9 @@ class AppViewerPanel(
                     var ifr = document.querySelector('iframe');
                     console.log('[AppViewer Layout] window width: ' + window.innerWidth + 
                         ', mainOutlet width: ' + (mainOutlet ? mainOutlet.offsetWidth : 'null') + 
+                        ', mainOutlet left: ' + (mainOutlet ? mainOutlet.getBoundingClientRect().left : 'null') + 
                         ', iframe width: ' + (ifr ? ifr.offsetWidth : 'null') + 
-                        ', iframe height: ' + (ifr ? ifr.offsetHeight : 'null'));
+                        ', iframe left: ' + (ifr ? ifr.getBoundingClientRect().left : 'null'));
 
                     // Dynamically extract app title from DOM if available
                     var titleEl = document.querySelector('.mini-app-header .title, .app-header .title, .mapp-title, .app-title, .app-detail .name');
