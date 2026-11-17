@@ -271,10 +271,34 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
                     }
                 }, newBrowser.cefBrowser)
 
-                // Attach CefDisplayHandler to monitor address change (for title and status label only)
+                // Attach CefDisplayHandler to monitor address change (SPA navigation detection)
                 newBrowser.jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
                     override fun onAddressChange(cefBrowser: CefBrowser?, frame: CefFrame?, url: String?) {
                         if (frame?.isMain == true && !url.isNullOrBlank() && !url.startsWith("about:") && !isIgnoredOrChallengeUrl(url)) {
+                            val topicPattern = Regex("""^https?://[^/]+/t/(?:[^/]+/)?(\d+)(?:/(\d+))?""")
+                            val match = topicPattern.find(url)
+                            if (match != null) {
+                                val topicId = match.groupValues[1].toLongOrNull()
+                                val postNumber = match.groupValues.getOrNull(2)?.toIntOrNull()
+                                if (topicId != null) {
+                                    ApplicationManager.getApplication()?.invokeLater {
+                                        if (!isDisposed) {
+                                            LinuxDoEditorOpener.openTopic(project, topicId, postNumber = postNumber)
+                                            navigateTo(Constants.APPS_URL)
+                                        }
+                                    }
+                                    return
+                                }
+                            }
+                            if (isSpecificAppUrl(url)) {
+                                ApplicationManager.getApplication()?.invokeLater {
+                                    if (!isDisposed) {
+                                        LinuxDoEditorOpener.openApp(project, url)
+                                        navigateTo(Constants.APPS_URL)
+                                    }
+                                }
+                                return
+                            }
                             currentUrl = url
                             ApplicationManager.getApplication()?.invokeLater {
                                 if (!isDisposed) {
@@ -300,16 +324,21 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         }
     }
 
-    internal fun isIgnoredOrChallengeUrl(url: String): Boolean {
+    internal fun isIgnoredOrChallengeUrl(url: String): Boolean = Constants.isIgnoredOrChallengeUrl(url)
+
+    internal fun isSpecificAppUrl(url: String): Boolean {
+        if (isIgnoredOrChallengeUrl(url)) return false
+        if (isAppSquareHome(url)) return false
         val lower = url.lowercase().trim()
-        return lower.isBlank() ||
-               lower.startsWith("about:") ||
-               lower.contains("challenges.cloudflare.com") ||
-               lower.contains("cloudflare.com") ||
-               lower.contains("turnstile") ||
-               lower.contains("/cdn-cgi/") ||
-               lower.endsWith("/normal") ||
-               lower.contains("challenge")
+        if (lower.startsWith("https://linux.do/") || lower.startsWith("http://linux.do/")) {
+            val path = lower.substringAfter("linux.do/").substringBefore('?').substringBefore('#')
+            if (path.startsWith("apps/") && path.length > 5) {
+                val sub = path.substring(5).trim('/')
+                return sub.isNotEmpty() && !sub.contains("frame-host") && !sub.contains("mini-app-api")
+            }
+            return false
+        }
+        return lower.startsWith("https://") || lower.startsWith("http://")
     }
 
     internal fun isAppSquareHome(url: String): Boolean {
@@ -366,10 +395,13 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         }
 
         // 3. Genuine app URL clicked by user: open in main editor window
-        runCatching {
-            LinuxDoEditorOpener.openApp(project, targetUrl)
+        if (isSpecificAppUrl(targetUrl)) {
+            runCatching {
+                LinuxDoEditorOpener.openApp(project, targetUrl)
+            }
+            return true // Intercept so sidebar remains on the App Square market
         }
-        return true // Intercept so sidebar remains on the App Square market
+        return false
     }
 
     private fun showFallback(message: String) {

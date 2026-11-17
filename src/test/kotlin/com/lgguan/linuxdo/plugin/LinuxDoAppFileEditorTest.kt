@@ -50,17 +50,22 @@ class LinuxDoAppFileEditorTest {
         val plainFile = LightVirtualFile("test.txt", "hello")
         assertFalse(LinuxDoAppVirtualFile.accepts(plainFile))
 
-        // Challenge and Turnstile URLs must be rejected
+        // Challenge, Turnstile and frame-host subframe URLs must be rejected
         assertTrue(LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl("https://challenges.cloudflare.com/..."))
         assertTrue(LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/av0/rch/kh17o/normal"))
+        assertTrue(LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl("https://linux.do/mini-app-api/frame-host"))
         assertThrows(IllegalArgumentException::class.java) {
             LinuxDoAppVirtualFile.create("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/av0/rch/kh17o/normal")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            LinuxDoAppVirtualFile.create("https://linux.do/mini-app-api/frame-host")
         }
     }
 
     @Test
     fun testExtractTitleAndSanitizeFileName() {
-        assertEquals("lottery", LinuxDoAppVirtualFile.extractTitleFromUrl("https://linux.do/apps/lottery"))
+        assertEquals("应用 lottery", LinuxDoAppVirtualFile.extractTitleFromUrl("https://linux.do/apps/lottery"))
+        assertEquals("应用 01a1c99a-ea7e-71fc-8099-b4cd14c663b4", LinuxDoAppVirtualFile.extractTitleFromUrl("https://linux.do/apps/01a1c99a-ea7e-71fc-8099-b4cd14c663b4"))
         assertEquals("test-tool", LinuxDoAppVirtualFile.extractTitleFromUrl("https://example.com/test-tool"))
         assertEquals("example.com", LinuxDoAppVirtualFile.extractTitleFromUrl("https://example.com/"))
 

@@ -258,11 +258,13 @@ class AppViewerPanel(
                 // Attach CefDisplayHandler to monitor page title
                 newBrowser.jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
                     override fun onTitleChange(cefBrowser: CefBrowser?, title: String?) {
-                        if (!title.isNullOrBlank() && !title.equals("Just a moment...", ignoreCase = true) && !title.contains("Cloudflare", ignoreCase = true)) {
-                            LinuxDoAppVirtualFile.setTitle(virtualFile, title)
+                        if (!title.isNullOrBlank() && !title.equals("Just a moment...", ignoreCase = true) &&
+                            !title.contains("Cloudflare", ignoreCase = true) && !title.contains("frame-host", ignoreCase = true)) {
+                            val cleanTitle = title.removeSuffix(" - LINUX DO").removeSuffix("- LINUX DO").trim()
+                            LinuxDoAppVirtualFile.setTitle(virtualFile, cleanTitle)
                             ApplicationManager.getApplication()?.invokeLater {
-                                if (!isDisposed) {
-                                    statusLabel.text = "$title ($currentUrl)"
+                                if (!isDisposed && !project.isDisposed) {
+                                    statusLabel.text = "$cleanTitle ($currentUrl)"
                                     statusLabel.toolTipText = currentUrl
                                 }
                             }

@@ -11,17 +11,7 @@ object LinuxDoAppVirtualFile {
     private val APP_URL = Key.create<String>("linuxdo.app.url")
     private val APP_TITLE = Key.create<String>("linuxdo.app.title")
 
-    fun isIgnoredOrChallengeUrl(url: String): Boolean {
-        val lower = url.lowercase().trim()
-        return lower.isBlank() ||
-               lower.startsWith("about:") ||
-               lower.contains("challenges.cloudflare.com") ||
-               lower.contains("cloudflare.com") ||
-               lower.contains("turnstile") ||
-               lower.contains("/cdn-cgi/") ||
-               lower.endsWith("/normal") ||
-               lower.contains("challenge")
-    }
+    fun isIgnoredOrChallengeUrl(url: String): Boolean = com.lgguan.linuxdo.plugin.common.Constants.isIgnoredOrChallengeUrl(url)
 
     fun create(url: String, title: String? = null): LightVirtualFile {
         require(url.isNotBlank()) { "App URL must not be blank" }
@@ -56,8 +46,9 @@ object LinuxDoAppVirtualFile {
             val uri = URI(url)
             val path = uri.path?.trim('/') ?: ""
             if (path.startsWith("apps/") && path.length > 5) {
-                path.substring(5).replace('/', ' ')
-            } else if (path.isNotEmpty() && !path.equals("normal", ignoreCase = true)) {
+                val sub = path.substring(5).trim('/')
+                if (sub.isNotBlank()) "应用 $sub" else "应用广场"
+            } else if (path.isNotEmpty() && !path.equals("normal", ignoreCase = true) && !path.contains("frame-host")) {
                 path.substringAfterLast('/')
             } else {
                 uri.host ?: url

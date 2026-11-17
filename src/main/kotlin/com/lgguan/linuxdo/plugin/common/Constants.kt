@@ -37,4 +37,18 @@ object Constants {
 
         override fun toString(): String = displayName
     }
+
+    fun isIgnoredOrChallengeUrl(url: String): Boolean {
+        val lower = url.lowercase().trim()
+        return lower.isBlank() ||
+               lower.startsWith("about:") ||
+               lower.contains("challenges.cloudflare.com") ||
+               lower.contains("cloudflare.com") ||
+               lower.contains("turnstile") ||
+               lower.contains("/cdn-cgi/") ||
+               lower.endsWith("/normal") ||
+               lower.contains("challenge") ||
+               lower.contains("frame-host") ||
+               lower.contains("mini-app-api")
+    }
 }

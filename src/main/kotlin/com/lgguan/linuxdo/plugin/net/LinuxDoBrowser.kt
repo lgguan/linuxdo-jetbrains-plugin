@@ -131,9 +131,7 @@ class LinuxDoBrowser(val runtime: IsolatedCefRuntime = IsolatedCefRuntime.get(),
             }
             override fun onBeforePopup(browser: CefBrowser?, frame: org.cef.browser.CefFrame?, targetUrl: String?, targetFrameName: String?): Boolean {
                 targetUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { url ->
-                    val lower = url.lowercase()
-                    if (!lower.contains("challenges.cloudflare.com") && !lower.contains("cloudflare.com") &&
-                        !lower.contains("turnstile") && !lower.contains("/cdn-cgi/") && !lower.endsWith("/normal")) {
+                    if (!com.lgguan.linuxdo.plugin.common.Constants.isIgnoredOrChallengeUrl(url)) {
                         SwingUtilities.invokeLater { if (navigationHandler?.invoke(url) != true) loadURL(url) }
                     }
                 }
@@ -147,9 +145,13 @@ class LinuxDoBrowser(val runtime: IsolatedCefRuntime = IsolatedCefRuntime.get(),
                     val main = runtime.call(args[1]!!, "isMain") as Boolean
                     val userGesture = args.getOrNull(3) as? Boolean ?: false
                     val isRedirect = args.getOrNull(4) as? Boolean ?: false
-                    if (documentBytes != null && !main) !com.lgguan.linuxdo.plugin.theme.RenderAssets.allowedPlayer(url)
-                    else if (userGesture && !isRedirect) navigationHandler?.invoke(url) ?: false
-                    else false
+                    if (!main) {
+                        if (documentBytes != null) !com.lgguan.linuxdo.plugin.theme.RenderAssets.allowedPlayer(url) else false
+                    } else if (userGesture && !isRedirect) {
+                        navigationHandler?.invoke(url) ?: false
+                    } else {
+                        false
+                    }
                 }
                 "onOpenURLFromTab" -> {
                     val url = args[2] as String

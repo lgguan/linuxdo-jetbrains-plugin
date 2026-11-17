@@ -71,12 +71,23 @@ class AppSquarePanelTest {
         assertFalse(panel.handleNavigation("https://linux.do/apps?category=tools"))
         assertFalse(panel.handleNavigation("https://linux.do/apps#popular"))
 
-        // 2. Cloudflare challenges and Turnstile normal URLs must NEVER be intercepted (handled = false)
+        // 2. Cloudflare challenges, Turnstile normal URLs, and frame-host subframes must NEVER be intercepted (handled = false)
         assertFalse(panel.handleNavigation("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/av0/rch/kh17o/0x4AAAAAAAc2BQjPEms9tKlM/auto/fbE/new/normal"))
         assertFalse(panel.handleNavigation("https://challenges.cloudflare.com/"))
         assertFalse(panel.handleNavigation("https://linux.do/cdn-cgi/challenge-platform/h/b/scripts/main.js"))
         assertFalse(panel.handleNavigation("https://linux.do/session/passkey/challenge.json"))
+        assertFalse(panel.handleNavigation("https://linux.do/mini-app-api/frame-host"))
+        assertFalse(panel.handleNavigation("https://linux.do/mini-app-api/load"))
         assertFalse(panel.handleNavigation("about:blank"))
+
+        // Verify isSpecificAppUrl
+        assertTrue(panel.isSpecificAppUrl("https://linux.do/apps/01a1c99a-ea7e-71fc-8099-b4cd14c663b4"))
+        assertTrue(panel.isSpecificAppUrl("https://linux.do/apps/lottery"))
+        assertFalse(panel.isSpecificAppUrl("https://linux.do/apps"))
+        assertFalse(panel.isSpecificAppUrl("https://linux.do/apps/"))
+        assertFalse(panel.isSpecificAppUrl("https://linux.do/apps?category=game"))
+        assertFalse(panel.isSpecificAppUrl("https://linux.do/mini-app-api/frame-host"))
+        assertFalse(panel.isSpecificAppUrl("https://challenges.cloudflare.com/turnstile"))
 
         // 3. Forum internal pages remain in sidebar (handled = false)
         assertFalse(panel.handleNavigation("https://linux.do/login"))
