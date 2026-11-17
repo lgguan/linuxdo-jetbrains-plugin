@@ -278,7 +278,7 @@ class AppViewerPanel(
                     }
                 }, newBrowser.cefBrowser)
 
-                // Attach CefDisplayHandler to monitor page title
+                // Attach CefDisplayHandler to monitor page title and console messages
                 newBrowser.jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
                     override fun onTitleChange(cefBrowser: CefBrowser?, title: String?) {
                         if (!title.isNullOrBlank() && !title.equals("Just a moment...", ignoreCase = true) &&
@@ -295,6 +295,19 @@ class AppViewerPanel(
                                 }
                             }
                         }
+                    }
+
+                    override fun onConsoleMessage(
+                        browser: CefBrowser?,
+                        level: org.cef.CefSettings.LogSeverity?,
+                        message: String?,
+                        source: String?,
+                        line: Int
+                    ): Boolean {
+                        if (message?.startsWith("[AppViewer") == true) {
+                            LinuxDoLog.info(message)
+                        }
+                        return false
                     }
                 }, newBrowser.cefBrowser)
 
@@ -439,40 +452,58 @@ class AppViewerPanel(
                             display: none !important;
                         }
 
-                        /* 5. 清除顶栏占位并重置边距 */
+                        /* 5. 清除顶栏和侧边栏占位并重置边距，杜绝水平滚动条 */
                         :root {
                             --header-offset: 0px !important;
-                        }
-                        html, body {
-                            padding-top: 0 !important;
-                            margin-top: 0 !important;
+                            --d-sidebar-width: 0px !important;
                         }
 
-                        /* 6. 单列居中布局，消除侧边栏网格占位，使应用主体充满屏幕 */
+                        *, *::before, *::after {
+                            box-sizing: border-box !important;
+                        }
+
+                        html, body {
+                            padding: 0 !important;
+                            margin: 0 !important;
+                            width: 100% !important;
+                            max-width: 100% !important;
+                            overflow-x: hidden !important;
+                        }
+
+                        /* 6. 单列全宽布局，消除侧边栏网格占位，确保应用容器充满主窗口宽度 */
                         .main-outlet-wrapper {
-                            grid-template-columns: 100% !important;
-                            display: flex !important;
-                            justify-content: center !important;
+                            display: block !important;
                             width: 100% !important;
                             max-width: 100% !important;
                             padding: 0 !important;
                             margin: 0 !important;
+                            grid-template-columns: 100% !important;
                         }
 
                         #main-outlet {
+                            display: block !important;
                             width: 100% !important;
                             max-width: 100% !important;
-                            padding: 12px 16px !important;
+                            padding: 8px 16px !important;
                             margin: 0 auto !important;
-                            display: flex !important;
-                            flex-direction: column !important;
-                            align-items: center !important;
                         }
 
                         .wrap {
                             max-width: 100% !important;
                             padding: 0 !important;
                             margin: 0 !important;
+                        }
+
+                        /* 7. 应用容器与 iframe 强制充满宽度，使小程序以完整的桌面横屏宽屏模式渲染 */
+                        #main-outlet > * {
+                            width: 100% !important;
+                            max-width: 100% !important;
+                        }
+
+                        #main-outlet iframe {
+                            width: 100% !important;
+                            min-width: 100% !important;
+                            border: none !important;
                         }
                     `;
 
@@ -486,6 +517,23 @@ class AppViewerPanel(
                         window._linuxdoFocusObserver.observe(document.documentElement, { childList: true, subtree: true });
                     }
                     window._linuxdoFocusEnabled = enabled;
+
+                    // Trigger resize event so responsive canvases / container queries recalculate to full width
+                    window.dispatchEvent(new Event('resize'));
+                    var iframes = document.querySelectorAll('iframe');
+                    iframes.forEach(function(ifr) {
+                        try {
+                            if (ifr.contentWindow) ifr.contentWindow.dispatchEvent(new Event('resize'));
+                        } catch(e) {}
+                    });
+
+                    // Log layout metrics for verification
+                    var mainOutlet = document.getElementById('main-outlet');
+                    var ifr = document.querySelector('iframe');
+                    console.log('[AppViewer Layout] window width: ' + window.innerWidth + 
+                        ', mainOutlet width: ' + (mainOutlet ? mainOutlet.offsetWidth : 'null') + 
+                        ', iframe width: ' + (ifr ? ifr.offsetWidth : 'null') + 
+                        ', iframe height: ' + (ifr ? ifr.offsetHeight : 'null'));
 
                     // Dynamically extract app title from DOM if available
                     var titleEl = document.querySelector('.mini-app-header .title, .app-header .title, .mapp-title, .app-title, .app-detail .name');
