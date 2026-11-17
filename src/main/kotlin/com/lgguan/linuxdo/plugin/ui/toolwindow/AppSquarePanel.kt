@@ -98,7 +98,7 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         margin = JBUI.insets(1)
         isFocusable = false
         addActionListener {
-            val url = currentUrl.takeIf { it.isNotBlank() } ?: Constants.APPS_URL
+            val url = currentUrl.takeIf { it.isNotBlank() && !isIgnoredOrChallengeUrl(it) } ?: Constants.APPS_URL
             LinuxDoEditorOpener.openApp(project, url)
         }
     }
@@ -109,7 +109,7 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         margin = JBUI.insets(1)
         isFocusable = false
         addActionListener {
-            val url = currentUrl.takeIf { it.isNotBlank() } ?: Constants.APPS_URL
+            val url = currentUrl.takeIf { it.isNotBlank() && !isIgnoredOrChallengeUrl(it) } ?: Constants.APPS_URL
             BrowserUtil.browse(url)
         }
     }
@@ -120,7 +120,7 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         margin = JBUI.insets(1)
         isFocusable = false
         addActionListener {
-            val url = currentUrl.takeIf { it.isNotBlank() } ?: Constants.APPS_URL
+            val url = currentUrl.takeIf { it.isNotBlank() && !isIgnoredOrChallengeUrl(it) } ?: Constants.APPS_URL
             CopyPasteManager.getInstance().setContents(StringSelection(url))
             Messages.showInfoMessage("链接已复制到剪贴板:\n$url", "提示")
         }
@@ -178,7 +178,7 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         if (b != null && !b.isDisposed) {
             b.cefBrowser.reload()
         } else {
-            navigateTo(currentUrl.takeIf { it.isNotBlank() } ?: Constants.APPS_URL)
+            navigateTo(currentUrl.takeIf { it.isNotBlank() && !isIgnoredOrChallengeUrl(it) } ?: Constants.APPS_URL)
         }
     }
 
@@ -250,11 +250,11 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
 
                     override fun onLoadEnd(cefBrowser: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
                         val url = cefBrowser?.url
-                        if (!url.isNullOrBlank() && !url.startsWith("about:")) {
+                        if (!url.isNullOrBlank() && !url.startsWith("about:") && !isIgnoredOrChallengeUrl(url)) {
                             currentUrl = url
                             ApplicationManager.getApplication()?.invokeLater {
                                 if (!isDisposed) {
-                                    val displayUrl = if (url == Constants.APPS_URL) "应用广场" else url
+                                    val displayUrl = if (isAppSquareHome(url)) "应用广场" else url
                                     statusLabel.text = displayUrl
                                     statusLabel.toolTipText = url
                                 }
@@ -271,31 +271,16 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
                     }
                 }, newBrowser.cefBrowser)
 
-                // Attach CefDisplayHandler to monitor address change (for client-side routing) and title
+                // Attach CefDisplayHandler to monitor address change (for title and status label only)
                 newBrowser.jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
                     override fun onAddressChange(cefBrowser: CefBrowser?, frame: CefFrame?, url: String?) {
-                        if (frame?.isMain == true && !url.isNullOrBlank() && !url.startsWith("about:")) {
-                            if (!isAppSquareHome(url)) {
-                                val topicPattern = Regex("""^https?://[^/]+/t/(?:[^/]+/)?(\d+)(?:/(\d+))?""")
-                                val match = topicPattern.find(url)
-                                if (match != null) {
-                                    val topicId = match.groupValues[1].toLongOrNull()
-                                    val postNumber = match.groupValues.getOrNull(2)?.toIntOrNull()
-                                    if (topicId != null) {
-                                        ApplicationManager.getApplication()?.invokeLater {
-                                            if (!isDisposed) {
-                                                LinuxDoEditorOpener.openTopic(project, topicId, postNumber = postNumber)
-                                                navigateTo(Constants.APPS_URL)
-                                            }
-                                        }
-                                        return
-                                    }
-                                }
-                                ApplicationManager.getApplication()?.invokeLater {
-                                    if (!isDisposed) {
-                                        LinuxDoEditorOpener.openApp(project, url)
-                                        navigateTo(Constants.APPS_URL)
-                                    }
+                        if (frame?.isMain == true && !url.isNullOrBlank() && !url.startsWith("about:") && !isIgnoredOrChallengeUrl(url)) {
+                            currentUrl = url
+                            ApplicationManager.getApplication()?.invokeLater {
+                                if (!isDisposed) {
+                                    val displayUrl = if (isAppSquareHome(url)) "应用广场" else url
+                                    statusLabel.text = displayUrl
+                                    statusLabel.toolTipText = url
                                 }
                             }
                         }
@@ -315,14 +300,53 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         }
     }
 
+    internal fun isIgnoredOrChallengeUrl(url: String): Boolean {
+        val lower = url.lowercase().trim()
+        return lower.isBlank() ||
+               lower.startsWith("about:") ||
+               lower.contains("challenges.cloudflare.com") ||
+               lower.contains("cloudflare.com") ||
+               lower.contains("turnstile") ||
+               lower.contains("/cdn-cgi/") ||
+               lower.endsWith("/normal") ||
+               lower.contains("challenge")
+    }
+
     internal fun isAppSquareHome(url: String): Boolean {
         val clean = url.trim().removeSuffix("/")
         val base = Constants.APPS_URL.removeSuffix("/")
         return clean == base || clean.startsWith("$base?") || clean.startsWith("$base#")
     }
 
+    internal fun isForumInternalUrl(url: String): Boolean {
+        val lower = url.lowercase().trim()
+        if (isIgnoredOrChallengeUrl(lower)) return true
+        if (isAppSquareHome(lower)) return true
+
+        if (lower.startsWith("https://linux.do/") || lower.startsWith("http://linux.do/")) {
+            val path = lower.substringAfter("linux.do/").substringBefore('?').substringBefore('#')
+            // /apps/... with subpath is an app detail/launcher (e.g. /apps/lottery)
+            if (path.startsWith("apps/") && path.length > 5) {
+                return false
+            }
+            if (path == "apps" || path.isEmpty()) {
+                return true
+            }
+            val internalPrefixes = listOf(
+                "login", "signup", "session", "invites", "auth",
+                "c/", "categories", "tag/", "tags", "latest", "top", "hot", "new", "unread",
+                "search", "badges", "u/", "user-cards", "drafts", "pub/"
+            )
+            if (internalPrefixes.any { path.startsWith(it) }) {
+                return true
+            }
+        }
+        return false
+    }
+
     internal fun handleNavigation(targetUrl: String): Boolean {
-        if (targetUrl.isBlank() || targetUrl.startsWith("about:")) return false
+        // 0. Cloudflare challenges, turnstile, and internal infra MUST NEVER be intercepted
+        if (isIgnoredOrChallengeUrl(targetUrl)) return false
 
         // 1. Intercept topic links: e.g. https://linux.do/t/topic-slug/12345 or https://linux.do/t/12345
         val topicPattern = Regex("""^https?://[^/]+/t/(?:[^/]+/)?(\d+)(?:/(\d+))?""")
@@ -336,12 +360,12 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
             }
         }
 
-        // 2. Allow in-place browsing on App Square home & categories
-        if (isAppSquareHome(targetUrl)) {
+        // 2. Allow in-place browsing on App Square home & categories & forum internal pages
+        if (isForumInternalUrl(targetUrl)) {
             return false
         }
 
-        // 3. Any app / external link clicked from the App Square opens in the main editor window!
+        // 3. Genuine app URL clicked by user: open in main editor window
         runCatching {
             LinuxDoEditorOpener.openApp(project, targetUrl)
         }

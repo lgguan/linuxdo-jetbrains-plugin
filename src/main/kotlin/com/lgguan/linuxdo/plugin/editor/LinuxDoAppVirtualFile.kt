@@ -11,8 +11,21 @@ object LinuxDoAppVirtualFile {
     private val APP_URL = Key.create<String>("linuxdo.app.url")
     private val APP_TITLE = Key.create<String>("linuxdo.app.title")
 
+    fun isIgnoredOrChallengeUrl(url: String): Boolean {
+        val lower = url.lowercase().trim()
+        return lower.isBlank() ||
+               lower.startsWith("about:") ||
+               lower.contains("challenges.cloudflare.com") ||
+               lower.contains("cloudflare.com") ||
+               lower.contains("turnstile") ||
+               lower.contains("/cdn-cgi/") ||
+               lower.endsWith("/normal") ||
+               lower.contains("challenge")
+    }
+
     fun create(url: String, title: String? = null): LightVirtualFile {
         require(url.isNotBlank()) { "App URL must not be blank" }
+        require(!isIgnoredOrChallengeUrl(url)) { "Challenge/internal URL cannot be an app file: $url" }
         val displayTitle = title?.takeIf { it.isNotBlank() } ?: extractTitleFromUrl(url)
         return LightVirtualFile("[应用] ${sanitizeFileName(displayTitle)}.app", PlainTextFileType.INSTANCE, "").apply {
             isWritable = false
@@ -44,7 +57,7 @@ object LinuxDoAppVirtualFile {
             val path = uri.path?.trim('/') ?: ""
             if (path.startsWith("apps/") && path.length > 5) {
                 path.substring(5).replace('/', ' ')
-            } else if (path.isNotEmpty()) {
+            } else if (path.isNotEmpty() && !path.equals("normal", ignoreCase = true)) {
                 path.substringAfterLast('/')
             } else {
                 uri.host ?: url

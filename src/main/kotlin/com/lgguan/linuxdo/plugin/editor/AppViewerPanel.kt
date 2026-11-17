@@ -101,7 +101,7 @@ class AppViewerPanel(
         margin = JBUI.insets(1)
         isFocusable = false
         addActionListener {
-            val url = currentUrl.takeIf { it.isNotBlank() } ?: initialUrl
+            val url = currentUrl.takeIf { it.isNotBlank() && !LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl(it) } ?: initialUrl
             BrowserUtil.browse(url)
         }
     }
@@ -112,7 +112,7 @@ class AppViewerPanel(
         margin = JBUI.insets(1)
         isFocusable = false
         addActionListener {
-            val url = currentUrl.takeIf { it.isNotBlank() } ?: initialUrl
+            val url = currentUrl.takeIf { it.isNotBlank() && !LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl(it) } ?: initialUrl
             CopyPasteManager.getInstance().setContents(StringSelection(url))
             Messages.showInfoMessage("链接已复制到剪贴板:\n$url", "提示")
         }
@@ -163,7 +163,7 @@ class AppViewerPanel(
         if (b != null && !b.isDisposed) {
             b.cefBrowser.reload()
         } else {
-            navigateTo(currentUrl.takeIf { it.isNotBlank() } ?: initialUrl)
+            navigateTo(currentUrl.takeIf { it.isNotBlank() && !LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl(it) } ?: initialUrl)
         }
     }
 
@@ -235,7 +235,7 @@ class AppViewerPanel(
 
                     override fun onLoadEnd(cefBrowser: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
                         val url = cefBrowser?.url
-                        if (!url.isNullOrBlank() && !url.startsWith("about:")) {
+                        if (!url.isNullOrBlank() && !url.startsWith("about:") && !LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl(url)) {
                             currentUrl = url
                             ApplicationManager.getApplication()?.invokeLater {
                                 if (!isDisposed) {
@@ -258,7 +258,7 @@ class AppViewerPanel(
                 // Attach CefDisplayHandler to monitor page title
                 newBrowser.jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
                     override fun onTitleChange(cefBrowser: CefBrowser?, title: String?) {
-                        if (!title.isNullOrBlank()) {
+                        if (!title.isNullOrBlank() && !title.equals("Just a moment...", ignoreCase = true) && !title.contains("Cloudflare", ignoreCase = true)) {
                             LinuxDoAppVirtualFile.setTitle(virtualFile, title)
                             ApplicationManager.getApplication()?.invokeLater {
                                 if (!isDisposed) {

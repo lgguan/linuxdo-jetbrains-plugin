@@ -71,13 +71,25 @@ class AppSquarePanelTest {
         assertFalse(panel.handleNavigation("https://linux.do/apps?category=tools"))
         assertFalse(panel.handleNavigation("https://linux.do/apps#popular"))
 
-        // 2. Topic URLs are intercepted to open natively in editor tab (handled = true)
+        // 2. Cloudflare challenges and Turnstile normal URLs must NEVER be intercepted (handled = false)
+        assertFalse(panel.handleNavigation("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/av0/rch/kh17o/0x4AAAAAAAc2BQjPEms9tKlM/auto/fbE/new/normal"))
+        assertFalse(panel.handleNavigation("https://challenges.cloudflare.com/"))
+        assertFalse(panel.handleNavigation("https://linux.do/cdn-cgi/challenge-platform/h/b/scripts/main.js"))
+        assertFalse(panel.handleNavigation("https://linux.do/session/passkey/challenge.json"))
+        assertFalse(panel.handleNavigation("about:blank"))
+
+        // 3. Forum internal pages remain in sidebar (handled = false)
+        assertFalse(panel.handleNavigation("https://linux.do/login"))
+        assertFalse(panel.handleNavigation("https://linux.do/session"))
+        assertFalse(panel.handleNavigation("https://linux.do/c/tech/12"))
+
+        // 4. Topic URLs are intercepted to open natively in editor tab (handled = true)
         assertTrue(panel.handleNavigation("https://linux.do/t/sample-topic/12345"))
         assertTrue(panel.handleNavigation("https://linux.do/t/12345"))
         assertTrue(panel.handleNavigation("https://linux.do/t/sample-topic/12345/3"))
         assertTrue(panel.handleNavigation("http://linux.do/t/9999"))
 
-        // 3. Application detail and external URLs are intercepted to open in main window (handled = true)
+        // 5. Application detail and external URLs are intercepted to open in main window (handled = true)
         assertTrue(panel.handleNavigation("https://linux.do/apps/my-app"))
         assertTrue(panel.handleNavigation("https://example.com/other-tool"))
         assertTrue(panel.handleNavigation("https://chat.oaifree.com/"))

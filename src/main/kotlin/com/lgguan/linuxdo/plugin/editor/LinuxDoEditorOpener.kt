@@ -49,10 +49,15 @@ object LinuxDoEditorOpener {
         title: String? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
+        if (LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl(url)) {
+            onComplete?.invoke(false)
+            return
+        }
         val version = com.lgguan.linuxdo.plugin.net.SessionEpoch.current
         ApplicationManager.getApplication()?.invokeLater {
             if (project.isDisposed || version != com.lgguan.linuxdo.plugin.net.SessionEpoch.current ||
-                com.lgguan.linuxdo.plugin.service.LinuxDoBossKeyService.getInstance(project).isHidden) {
+                com.lgguan.linuxdo.plugin.service.LinuxDoBossKeyService.getInstance(project).isHidden ||
+                LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl(url)) {
                 onComplete?.invoke(false)
                 return@invokeLater
             }

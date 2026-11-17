@@ -131,7 +131,11 @@ class LinuxDoBrowser(val runtime: IsolatedCefRuntime = IsolatedCefRuntime.get(),
             }
             override fun onBeforePopup(browser: CefBrowser?, frame: org.cef.browser.CefFrame?, targetUrl: String?, targetFrameName: String?): Boolean {
                 targetUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { url ->
-                    SwingUtilities.invokeLater { if (navigationHandler?.invoke(url) != true) loadURL(url) }
+                    val lower = url.lowercase()
+                    if (!lower.contains("challenges.cloudflare.com") && !lower.contains("cloudflare.com") &&
+                        !lower.contains("turnstile") && !lower.contains("/cdn-cgi/") && !lower.endsWith("/normal")) {
+                        SwingUtilities.invokeLater { if (navigationHandler?.invoke(url) != true) loadURL(url) }
+                    }
                 }
                 return true
             }
@@ -141,12 +145,20 @@ class LinuxDoBrowser(val runtime: IsolatedCefRuntime = IsolatedCefRuntime.get(),
                 "onBeforeBrowse" -> {
                     val url = runtime.call(args[2]!!, "getURL") as String
                     val main = runtime.call(args[1]!!, "isMain") as Boolean
+                    val userGesture = args.getOrNull(3) as? Boolean ?: false
+                    val isRedirect = args.getOrNull(4) as? Boolean ?: false
                     if (documentBytes != null && !main) !com.lgguan.linuxdo.plugin.theme.RenderAssets.allowedPlayer(url)
-                    else navigationHandler?.invoke(url) ?: false
+                    else if (userGesture && !isRedirect) navigationHandler?.invoke(url) ?: false
+                    else false
                 }
                 "onOpenURLFromTab" -> {
                     val url = args[2] as String
-                    SwingUtilities.invokeLater { if (navigationHandler?.invoke(url) != true) loadURL(url) }
+                    val userGesture = args.getOrNull(3) as? Boolean ?: false
+                    if (userGesture) {
+                        SwingUtilities.invokeLater { if (navigationHandler?.invoke(url) != true) loadURL(url) }
+                    } else {
+                        SwingUtilities.invokeLater { loadURL(url) }
+                    }
                     true
                 }
                 "getResourceRequestHandler" -> {

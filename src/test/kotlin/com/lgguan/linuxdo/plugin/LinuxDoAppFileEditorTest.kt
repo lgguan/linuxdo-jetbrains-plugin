@@ -49,6 +49,13 @@ class LinuxDoAppFileEditorTest {
         // Normal file rejection
         val plainFile = LightVirtualFile("test.txt", "hello")
         assertFalse(LinuxDoAppVirtualFile.accepts(plainFile))
+
+        // Challenge and Turnstile URLs must be rejected
+        assertTrue(LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl("https://challenges.cloudflare.com/..."))
+        assertTrue(LinuxDoAppVirtualFile.isIgnoredOrChallengeUrl("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/av0/rch/kh17o/normal"))
+        assertThrows(IllegalArgumentException::class.java) {
+            LinuxDoAppVirtualFile.create("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/av0/rch/kh17o/normal")
+        }
     }
 
     @Test
