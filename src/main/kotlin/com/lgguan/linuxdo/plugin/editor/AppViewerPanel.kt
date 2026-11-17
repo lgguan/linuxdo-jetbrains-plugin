@@ -95,6 +95,25 @@ class AppViewerPanel(
         addActionListener { reload() }
     }
 
+    @Volatile
+    var focusModeEnabled: Boolean = true
+        private set
+
+    val focusBtn = JButton(AllIcons.General.FitContent).apply {
+        toolTipText = "切换聚焦模式 (当前: 仅保留应用主体)"
+        preferredSize = Dimension(JBUI.scale(26), JBUI.scale(26))
+        margin = JBUI.insets(1)
+        isFocusable = false
+        addActionListener {
+            focusModeEnabled = !focusModeEnabled
+            applyFocusMode(focusModeEnabled)
+            toolTipText = if (focusModeEnabled) "切换聚焦模式 (当前: 仅保留应用主体)" else "切换聚焦模式 (当前: 显示论坛完整界面)"
+            val tip = if (focusModeEnabled) "聚焦模式已开启 (仅保留应用主体)" else "聚焦模式已关闭 (显示完整网页)"
+            val currentTitle = LinuxDoAppVirtualFile.title(virtualFile)
+            statusLabel.text = "$tip - ${if (currentTitle.isNotBlank() && currentTitle != currentUrl) currentTitle else currentUrl}"
+        }
+    }
+
     val openBrowserBtn = JButton(AllIcons.General.Web).apply {
         toolTipText = "在外部默认浏览器中打开"
         preferredSize = Dimension(JBUI.scale(26), JBUI.scale(26))
@@ -134,6 +153,7 @@ class AppViewerPanel(
                 add(backBtn)
                 add(forwardBtn)
                 add(refreshBtn)
+                add(focusBtn)
                 add(openBrowserBtn)
                 add(copyUrlBtn)
             }
@@ -239,7 +259,9 @@ class AppViewerPanel(
                             currentUrl = url
                             ApplicationManager.getApplication()?.invokeLater {
                                 if (!isDisposed) {
-                                    statusLabel.text = url
+                                    val title = LinuxDoAppVirtualFile.title(virtualFile)
+                                    val hasCustomTitle = title.isNotBlank() && !title.startsWith("[应用]") && title != url
+                                    statusLabel.text = if (hasCustomTitle) "$title ($url)" else url
                                     statusLabel.toolTipText = url
                                 }
                             }
@@ -251,6 +273,7 @@ class AppViewerPanel(
                                 false
                             }
                             newBrowser.executeThemeScript(dark)
+                            applyFocusMode(focusModeEnabled)
                         }
                     }
                 }, newBrowser.cefBrowser)
@@ -266,6 +289,9 @@ class AppViewerPanel(
                                 if (!isDisposed && !project.isDisposed) {
                                     statusLabel.text = "$cleanTitle ($currentUrl)"
                                     statusLabel.toolTipText = currentUrl
+                                    runCatching {
+                                        com.intellij.openapi.fileEditor.ex.FileEditorManagerEx.getInstanceEx(project).updateFilePresentation(virtualFile)
+                                    }
                                 }
                             }
                         }
@@ -334,7 +360,148 @@ class AppViewerPanel(
         if (b != null && !b.isDisposed) {
             b.syncTheme(isDark)
             b.executeThemeScript(isDark)
+            applyFocusMode(focusModeEnabled)
         }
+    }
+
+    /**
+     * Applies focus mode to retain exclusively the core application container (red-box content),
+     * hiding forum top headers, community announcement banners, and left navigation sidebars.
+     */
+    fun applyFocusMode(enabled: Boolean = focusModeEnabled) {
+        if (isDisposed) return
+        val b = browser ?: return
+        if (b.isDisposed) return
+
+        val js = """
+            (function() {
+                try {
+                    var styleId = 'linuxdo-app-focus-style';
+                    var style = document.getElementById(styleId);
+                    var enabled = $enabled;
+                    if (!enabled) {
+                        if (style) style.remove();
+                        window._linuxdoFocusEnabled = false;
+                        return;
+                    }
+                    if (!style) {
+                        style = document.createElement('style');
+                        style.id = styleId;
+                        (document.head || document.documentElement).appendChild(style);
+                    }
+                    style.textContent = `
+                        /* 1. 隐藏论坛顶栏 */
+                        .d-header-wrap,
+                        .d-header,
+                        header.d-header,
+                        #site-header {
+                            display: none !important;
+                            height: 0 !important;
+                            min-height: 0 !important;
+                            visibility: hidden !important;
+                        }
+
+                        /* 2. 隐藏论坛左侧边栏及折叠切换按钮 */
+                        .sidebar-wrapper,
+                        aside.sidebar,
+                        .d-sidebar,
+                        #d-sidebar,
+                        .sidebar-toggle,
+                        .d-sidebar-toggle,
+                        .btn-sidebar-toggle {
+                            display: none !important;
+                            width: 0 !important;
+                            min-width: 0 !important;
+                            visibility: hidden !important;
+                        }
+
+                        /* 3. 隐藏全站公告横幅与提示信息 */
+                        #banner,
+                        .alert.alert-info,
+                        .alert-info,
+                        .global-notice,
+                        .custom-header,
+                        .banner-box,
+                        .top-notices {
+                            display: none !important;
+                            height: 0 !important;
+                            visibility: hidden !important;
+                        }
+
+                        /* 4. 隐藏底部与聊天浮层 */
+                        footer,
+                        .d-footer,
+                        #site-footer,
+                        .chat-drawer,
+                        .chat-channel-box,
+                        .chat-widget,
+                        #chat-channel-toggle-wrapper {
+                            display: none !important;
+                        }
+
+                        /* 5. 清除顶栏占位并重置边距 */
+                        :root {
+                            --header-offset: 0px !important;
+                        }
+                        html, body {
+                            padding-top: 0 !important;
+                            margin-top: 0 !important;
+                        }
+
+                        /* 6. 单列居中布局，消除侧边栏网格占位，使应用主体充满屏幕 */
+                        .main-outlet-wrapper {
+                            grid-template-columns: 100% !important;
+                            display: flex !important;
+                            justify-content: center !important;
+                            width: 100% !important;
+                            max-width: 100% !important;
+                            padding: 0 !important;
+                            margin: 0 !important;
+                        }
+
+                        #main-outlet {
+                            width: 100% !important;
+                            max-width: 100% !important;
+                            padding: 12px 16px !important;
+                            margin: 0 auto !important;
+                            display: flex !important;
+                            flex-direction: column !important;
+                            align-items: center !important;
+                        }
+
+                        .wrap {
+                            max-width: 100% !important;
+                            padding: 0 !important;
+                            margin: 0 !important;
+                        }
+                    `;
+
+                    // DOM Observer to guarantee style persistence across Ember page transitions
+                    if (!window._linuxdoFocusObserver) {
+                        window._linuxdoFocusObserver = new MutationObserver(function() {
+                            if (window._linuxdoFocusEnabled && !document.getElementById(styleId)) {
+                                (document.head || document.documentElement).appendChild(style);
+                            }
+                        });
+                        window._linuxdoFocusObserver.observe(document.documentElement, { childList: true, subtree: true });
+                    }
+                    window._linuxdoFocusEnabled = enabled;
+
+                    // Dynamically extract app title from DOM if available
+                    var titleEl = document.querySelector('.mini-app-header .title, .app-header .title, .mapp-title, .app-title, .app-detail .name');
+                    if (titleEl && titleEl.textContent && titleEl.textContent.trim()) {
+                        var detectedTitle = titleEl.textContent.trim();
+                        if (detectedTitle && !document.title.includes(detectedTitle)) {
+                            document.title = detectedTitle + ' - LINUX DO';
+                        }
+                    }
+                } catch(e) {}
+            })();
+        """.trimIndent()
+
+        try {
+            b.cefBrowser.executeJavaScript(js, b.cefBrowser.url ?: "https://linux.do/", 0)
+        } catch (_: Throwable) {}
     }
 
     internal fun syncCookieJar(isDark: Boolean) {

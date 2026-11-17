@@ -47,7 +47,7 @@ object LinuxDoAppVirtualFile {
             val path = uri.path?.trim('/') ?: ""
             if (path.startsWith("apps/") && path.length > 5) {
                 val sub = path.substring(5).trim('/')
-                if (sub.isNotBlank()) "应用 $sub" else "应用广场"
+                if (sub.isNotBlank()) sub else "应用广场"
             } else if (path.isNotEmpty() && !path.equals("normal", ignoreCase = true) && !path.contains("frame-host")) {
                 path.substringAfterLast('/')
             } else {

@@ -100,6 +100,9 @@
         <!-- File Editor Provider for Apps in Main Editor Area -->
         <fileEditorProvider implementation="com.lgguan.linuxdo.plugin.editor.LinuxDoAppEditorProvider"/>
 
+        <!-- Editor Tab Title Provider for Apps -->
+        <editorTabTitleProvider implementation="com.lgguan.linuxdo.plugin.editor.LinuxDoAppTabTitleProvider"/>
+
         <!-- Notification Group for Real-time Balloon Toasts -->
         <notificationGroup id="LinuxDo Notifications"
                            displayType="BALLOON"/>

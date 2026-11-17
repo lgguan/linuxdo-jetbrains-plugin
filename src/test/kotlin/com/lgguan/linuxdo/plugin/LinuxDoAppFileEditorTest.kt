@@ -64,8 +64,8 @@ class LinuxDoAppFileEditorTest {
 
     @Test
     fun testExtractTitleAndSanitizeFileName() {
-        assertEquals("应用 lottery", LinuxDoAppVirtualFile.extractTitleFromUrl("https://linux.do/apps/lottery"))
-        assertEquals("应用 01a1c99a-ea7e-71fc-8099-b4cd14c663b4", LinuxDoAppVirtualFile.extractTitleFromUrl("https://linux.do/apps/01a1c99a-ea7e-71fc-8099-b4cd14c663b4"))
+        assertEquals("lottery", LinuxDoAppVirtualFile.extractTitleFromUrl("https://linux.do/apps/lottery"))
+        assertEquals("01a1c99a-ea7e-71fc-8099-b4cd14c663b4", LinuxDoAppVirtualFile.extractTitleFromUrl("https://linux.do/apps/01a1c99a-ea7e-71fc-8099-b4cd14c663b4"))
         assertEquals("test-tool", LinuxDoAppVirtualFile.extractTitleFromUrl("https://example.com/test-tool"))
         assertEquals("example.com", LinuxDoAppVirtualFile.extractTitleFromUrl("https://example.com/"))
 
@@ -111,9 +111,23 @@ class LinuxDoAppFileEditorTest {
         assertNotNull(panel.backBtn)
         assertNotNull(panel.forwardBtn)
         assertNotNull(panel.refreshBtn)
+        assertNotNull(panel.focusBtn)
         assertNotNull(panel.openBrowserBtn)
         assertNotNull(panel.copyUrlBtn)
         assertNotNull(panel.statusLabel)
+
+        // Focus mode is enabled by default to isolate core app container
+        assertTrue(panel.focusModeEnabled)
+
+        // Toggle focus mode
+        panel.focusBtn.doClick()
+        assertFalse(panel.focusModeEnabled)
+        panel.focusBtn.doClick()
+        assertTrue(panel.focusModeEnabled)
+
+        // Verify TabTitleProvider
+        val titleProvider = com.lgguan.linuxdo.plugin.editor.LinuxDoAppTabTitleProvider()
+        assertEquals("[应用] Calculator", titleProvider.getEditorTabTitle(project, appFile))
 
         // Topic links should be intercepted
         assertTrue(panel.handleNavigation("https://linux.do/t/test/123"))
