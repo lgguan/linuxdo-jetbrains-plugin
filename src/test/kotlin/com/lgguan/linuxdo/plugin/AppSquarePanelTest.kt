@@ -3,7 +3,6 @@ package com.lgguan.linuxdo.plugin
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 import com.intellij.openapi.project.Project
-import com.intellij.testFramework.LightPlatformTestCase
 import com.lgguan.linuxdo.plugin.common.Constants
 import com.lgguan.linuxdo.plugin.ui.toolwindow.AppSquarePanel
 import com.lgguan.linuxdo.plugin.ui.toolwindow.IssueListPanel
@@ -44,6 +43,7 @@ class AppSquarePanelTest {
         assertNotNull(panel.backBtn)
         assertNotNull(panel.forwardBtn)
         assertNotNull(panel.refreshBtn)
+        assertNotNull(panel.openInEditorBtn)
         assertNotNull(panel.openBrowserBtn)
         assertNotNull(panel.copyUrlBtn)
         assertNotNull(panel.statusLabel)
@@ -61,20 +61,26 @@ class AppSquarePanelTest {
     }
 
     @Test
-    fun testTopicLinkInterception() {
+    fun testNavigationInterception() {
         val project = mockProject()
         val panel = AppSquarePanel(project)
 
-        // Non-topic URLs should not be intercepted (handled = false)
+        // 1. App Square home and filters remain in sidebar (handled = false)
         assertFalse(panel.handleNavigation("https://linux.do/apps"))
-        assertFalse(panel.handleNavigation("https://linux.do/apps/my-app"))
-        assertFalse(panel.handleNavigation("https://example.com/other"))
+        assertFalse(panel.handleNavigation("https://linux.do/apps/"))
+        assertFalse(panel.handleNavigation("https://linux.do/apps?category=tools"))
+        assertFalse(panel.handleNavigation("https://linux.do/apps#popular"))
 
-        // Topic URLs should be intercepted (handled = true)
+        // 2. Topic URLs are intercepted to open natively in editor tab (handled = true)
         assertTrue(panel.handleNavigation("https://linux.do/t/sample-topic/12345"))
         assertTrue(panel.handleNavigation("https://linux.do/t/12345"))
         assertTrue(panel.handleNavigation("https://linux.do/t/sample-topic/12345/3"))
         assertTrue(panel.handleNavigation("http://linux.do/t/9999"))
+
+        // 3. Application detail and external URLs are intercepted to open in main window (handled = true)
+        assertTrue(panel.handleNavigation("https://linux.do/apps/my-app"))
+        assertTrue(panel.handleNavigation("https://example.com/other-tool"))
+        assertTrue(panel.handleNavigation("https://chat.oaifree.com/"))
 
         panel.dispose()
     }

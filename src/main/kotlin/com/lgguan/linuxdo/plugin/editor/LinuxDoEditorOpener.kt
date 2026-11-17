@@ -42,4 +42,33 @@ object LinuxDoEditorOpener {
             } catch (_: Exception) { onComplete?.invoke(TopicOpenResult.FAILURE) }
         }
     }
+
+    fun openApp(
+        project: Project,
+        url: String,
+        title: String? = null,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        val version = com.lgguan.linuxdo.plugin.net.SessionEpoch.current
+        ApplicationManager.getApplication()?.invokeLater {
+            if (project.isDisposed || version != com.lgguan.linuxdo.plugin.net.SessionEpoch.current ||
+                com.lgguan.linuxdo.plugin.service.LinuxDoBossKeyService.getInstance(project).isHidden) {
+                onComplete?.invoke(false)
+                return@invokeLater
+            }
+            try {
+                val manager = FileEditorManager.getInstance(project)
+                val file = manager.openFiles.firstOrNull {
+                    it.isValid && LinuxDoAppVirtualFile.accepts(it) && LinuxDoAppVirtualFile.url(it) == url
+                } ?: LinuxDoAppVirtualFile.create(url, title)
+                if (title != null) {
+                    LinuxDoAppVirtualFile.setTitle(file, title)
+                }
+                OpenFileDescriptor(project, file).navigate(true)
+                onComplete?.invoke(true)
+            } catch (_: Exception) {
+                onComplete?.invoke(false)
+            }
+        }
+    }
 }

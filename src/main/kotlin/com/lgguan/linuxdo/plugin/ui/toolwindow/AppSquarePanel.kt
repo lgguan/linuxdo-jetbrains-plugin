@@ -25,6 +25,7 @@ import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.cef.browser.CefBrowser
 import org.cef.browser.CefFrame
+import org.cef.handler.CefDisplayHandlerAdapter
 import org.cef.handler.CefLoadHandlerAdapter
 import java.awt.BorderLayout
 import java.awt.Dimension
@@ -91,6 +92,17 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         addActionListener { reload() }
     }
 
+    val openInEditorBtn = JButton(AllIcons.Actions.OpenNewTab).apply {
+        toolTipText = "在主窗口中打开当前页面"
+        preferredSize = Dimension(JBUI.scale(26), JBUI.scale(26))
+        margin = JBUI.insets(1)
+        isFocusable = false
+        addActionListener {
+            val url = currentUrl.takeIf { it.isNotBlank() } ?: Constants.APPS_URL
+            LinuxDoEditorOpener.openApp(project, url)
+        }
+    }
+
     val openBrowserBtn = JButton(AllIcons.General.Web).apply {
         toolTipText = "在外部默认浏览器中打开"
         preferredSize = Dimension(JBUI.scale(26), JBUI.scale(26))
@@ -130,6 +142,7 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
                 add(backBtn)
                 add(forwardBtn)
                 add(refreshBtn)
+                add(openInEditorBtn)
                 add(openBrowserBtn)
                 add(copyUrlBtn)
             }
@@ -258,6 +271,37 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
                     }
                 }, newBrowser.cefBrowser)
 
+                // Attach CefDisplayHandler to monitor address change (for client-side routing) and title
+                newBrowser.jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
+                    override fun onAddressChange(cefBrowser: CefBrowser?, frame: CefFrame?, url: String?) {
+                        if (frame?.isMain == true && !url.isNullOrBlank() && !url.startsWith("about:")) {
+                            if (!isAppSquareHome(url)) {
+                                val topicPattern = Regex("""^https?://[^/]+/t/(?:[^/]+/)?(\d+)(?:/(\d+))?""")
+                                val match = topicPattern.find(url)
+                                if (match != null) {
+                                    val topicId = match.groupValues[1].toLongOrNull()
+                                    val postNumber = match.groupValues.getOrNull(2)?.toIntOrNull()
+                                    if (topicId != null) {
+                                        ApplicationManager.getApplication()?.invokeLater {
+                                            if (!isDisposed) {
+                                                LinuxDoEditorOpener.openTopic(project, topicId, postNumber = postNumber)
+                                                navigateTo(Constants.APPS_URL)
+                                            }
+                                        }
+                                        return
+                                    }
+                                }
+                                ApplicationManager.getApplication()?.invokeLater {
+                                    if (!isDisposed) {
+                                        LinuxDoEditorOpener.openApp(project, url)
+                                        navigateTo(Constants.APPS_URL)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }, newBrowser.cefBrowser)
+
                 centerContainer.removeAll()
                 centerContainer.add(newBrowser.component, BorderLayout.CENTER)
                 centerContainer.revalidate()
@@ -271,8 +315,16 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
         }
     }
 
+    internal fun isAppSquareHome(url: String): Boolean {
+        val clean = url.trim().removeSuffix("/")
+        val base = Constants.APPS_URL.removeSuffix("/")
+        return clean == base || clean.startsWith("$base?") || clean.startsWith("$base#")
+    }
+
     internal fun handleNavigation(targetUrl: String): Boolean {
-        // Intercept topic links: e.g. https://linux.do/t/topic-slug/12345 or https://linux.do/t/12345
+        if (targetUrl.isBlank() || targetUrl.startsWith("about:")) return false
+
+        // 1. Intercept topic links: e.g. https://linux.do/t/topic-slug/12345 or https://linux.do/t/12345
         val topicPattern = Regex("""^https?://[^/]+/t/(?:[^/]+/)?(\d+)(?:/(\d+))?""")
         val match = topicPattern.find(targetUrl)
         if (match != null) {
@@ -280,10 +332,20 @@ class AppSquarePanel(private val project: Project) : JPanel(BorderLayout()), Dis
             val postNumber = match.groupValues.getOrNull(2)?.toIntOrNull()
             if (topicId != null) {
                 runCatching { LinuxDoEditorOpener.openTopic(project, topicId, postNumber = postNumber) }
-                return true // Handled natively in editor tab
+                return true // Handled natively in topic editor tab
             }
         }
-        return false // Allow in-place browser navigation
+
+        // 2. Allow in-place browsing on App Square home & categories
+        if (isAppSquareHome(targetUrl)) {
+            return false
+        }
+
+        // 3. Any app / external link clicked from the App Square opens in the main editor window!
+        runCatching {
+            LinuxDoEditorOpener.openApp(project, targetUrl)
+        }
+        return true // Intercept so sidebar remains on the App Square market
     }
 
     private fun showFallback(message: String) {
