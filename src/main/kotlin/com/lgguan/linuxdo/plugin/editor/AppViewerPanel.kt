@@ -231,6 +231,9 @@ class AppViewerPanel(
                 }
                 syncCookieJar(isDark)
                 newBrowser.syncTheme(isDark)
+                if (focusModeEnabled) {
+                    newBrowser.addPreloadScript(buildFocusModeJs(true))
+                }
 
                 // Intercept navigation
                 newBrowser.onUserNavigation { targetUrl ->
@@ -250,6 +253,12 @@ class AppViewerPanel(
                                 backBtn.isEnabled = canGoBack
                                 forwardBtn.isEnabled = canGoForward
                             }
+                        }
+                    }
+
+                    override fun onLoadStart(cefBrowser: CefBrowser?, frame: CefFrame?, transitionType: org.cef.network.CefRequest.TransitionType?) {
+                        if (frame?.isMain == true && focusModeEnabled) {
+                            applyFocusMode(true)
                         }
                     }
 
@@ -378,15 +387,9 @@ class AppViewerPanel(
     }
 
     /**
-     * Applies focus mode to retain exclusively the core application container (red-box content),
-     * hiding forum top headers, community announcement banners, and left navigation sidebars.
+     * Builds the JavaScript snippet for focus mode to isolate the core application container.
      */
-    fun applyFocusMode(enabled: Boolean = focusModeEnabled) {
-        if (isDisposed) return
-        val b = browser ?: return
-        if (b.isDisposed) return
-
-        val js = """
+    fun buildFocusModeJs(enabled: Boolean): String = """
             (function() {
                 try {
                     var styleId = 'linuxdo-app-focus-style';
@@ -618,6 +621,16 @@ class AppViewerPanel(
             })();
         """.trimIndent()
 
+    /**
+     * Applies focus mode to retain exclusively the core application container (red-box content),
+     * hiding forum top headers, community announcement banners, and left navigation sidebars.
+     */
+    fun applyFocusMode(enabled: Boolean = focusModeEnabled) {
+        if (isDisposed) return
+        val b = browser ?: return
+        if (b.isDisposed) return
+
+        val js = buildFocusModeJs(enabled)
         try {
             b.cefBrowser.executeJavaScript(js, b.cefBrowser.url ?: "https://linux.do/", 0)
         } catch (_: Throwable) {}

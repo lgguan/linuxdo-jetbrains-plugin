@@ -465,6 +465,19 @@ class LinuxDoBrowser(val runtime: IsolatedCefRuntime = IsolatedCefRuntime.get(),
         }
     }
 
+    /** Registers a script to evaluate on new document creation via DevTools Protocol before any HTML renders. */
+    fun addPreloadScript(script: String): java.util.concurrent.CompletableFuture<String>? {
+        if (isDisposed) return null
+        return runCatching {
+            val client = runtime.call(rawBrowser, "getDevToolsClient") ?: return@runCatching null
+            runtime.call(client, "executeDevToolsMethod", "Page.enable", "{}")
+            val params = com.google.gson.Gson().toJson(mapOf("source" to script))
+            @Suppress("UNCHECKED_CAST")
+            runtime.call(client, "executeDevToolsMethod", "Page.addScriptToEvaluateOnNewDocument", params)
+                as? java.util.concurrent.CompletableFuture<String>
+        }.getOrNull()
+    }
+
     /** Dynamically inject script to apply theme on loaded DOM without requiring a full reload. */
     fun executeThemeScript(isDark: Boolean) {
         if (isDisposed) return
