@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.6 — 2026-12-08
+
+- 新增应用广场（App Square）模块：通过工具栏图标切换「论坛／应用广场／我的」，内置独立 JCEF 视图浏览 `https://linux.do/apps`，支持首页、前进、后退、刷新、外部浏览器打开与链接复制，帖子链接自动跳转至原生话题阅读标签页。
+- 支持在主编辑器窗口以专属标签页（`[应用]`）打开应用广场具体应用：支持聚焦模式隔离应用主体、消除顶栏/公告/左侧边栏与 260px 幽灵网格空白、桌面全宽布局无水平滚动条，并通过 DevTools `Page.addScriptToEvaluateOnNewDocument` 预注入样式消除首屏闪烁（FOUC）；同时纳入老板键隐藏与恢复范围。
+- 优化嵌入网页与登录弹窗主题同步：应用广场、应用标签页及内置登录/验证浏览器自动跟随 IDE 明暗主题与编辑器配色方案（CDP 媒体模拟、Cookie `forced_color_mode` 与 DOM 动态切换）。
+- 区分已登录用户的 Cloudflare 人机安全验证模式（`CHALLENGE`）与账号登录模式（`LOGIN`），避免将 Turnstile 验证、内部 `frame-host` 子帧拦截误弹为应用标签页；并将多处 `FileEditorManager.openFile` 迁移为 `OpenFileDescriptor`。
+
 ## 1.0.5 — 2026-11-05
 
 - 适配 JetBrains 2026.3 版本（兼容 262.* 至 263.* 分支）。

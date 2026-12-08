@@ -25,6 +25,13 @@
     ]]></description>
 
     <change-notes><![CDATA[
+<h3>1.0.6</h3>
+<ul>
+<li>Added the <b>App Square (应用广场)</b> module via embedded JCEF with toolbar navigation, topic link interception to native reader tabs, and support for opening apps as dedicated editor tabs (<code>[应用]</code>) included in Boss Key hide/restore.</li>
+<li>Added App Focus Mode with full-width desktop layout, phantom sidebar removal, and DevTools <code>Page.addScriptToEvaluateOnNewDocument</code> CSS pre-injection to eliminate FOUC.</li>
+<li>Synchronized IDE light/dark themes across App Square, app editor tabs, and the embedded login/challenge browser.</li>
+<li>Distinguished Cloudflare challenge mode for authenticated users from full login mode, prevented Turnstile and <code>frame-host</code> subframe URLs from triggering app popups, and replaced deprecated <code>FileEditorManager.openFile</code> calls with <code>OpenFileDescriptor</code>.</li>
+</ul>
 <h3>1.0.5</h3>
 <ul>
 <li>适配 JetBrains 2026.3 版本（支持 262.* 至 263.*）。</li>

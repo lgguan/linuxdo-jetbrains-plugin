@@ -1,4 +1,4 @@
-# 1.0.5 发布步骤与材料
+# 1.0.6 发布步骤与材料
 
 发布前完成[发布检查清单](release-checklist.md)，确保源码、安装包与验证结果对应同一版本。
 
@@ -12,7 +12,7 @@ git push origin main
 ```
 
 3. 等待三平台构建和 Plugin Verifier 工作流通过，完成剩余原生验收。
-4. 对通过验收的提交创建 `v1.0.5` 标签并推送；创建 GitHub Release，上传同一构建的 ZIP 和 `.sha256`，发布说明采用根目录 CHANGELOG 中的 1.0.5 条目。
+4. 对通过验收的提交创建 `v1.0.6` 标签并推送；创建 GitHub Release，上传同一构建的 ZIP 和 `.sha256`，发布说明采用根目录 CHANGELOG 中的 1.0.6 条目。
 
 版本由 `build.gradle.kts` 定义。后续代码变化后应重新测试、构建和计算校验值。
 
@@ -22,11 +22,11 @@ git push origin main
 | --- | --- |
 | 名称 | Linux Do (API Docs) |
 | Plugin ID | com.lgguan.linuxdo.plugin |
-| 版本 | 1.0.5 |
+| 版本 | 1.0.6 |
 | 作者 | lgguan |
 | 许可 | MIT |
 | IDE 范围 | 2026.2 - 2026.3 / 262.* - 263.* |
-| 安装包 | `build/distributions/linuxdo-jetbrains-plugin-1.0.5.zip` |
+| 安装包 | `build/distributions/linuxdo-jetbrains-plugin-1.0.6.zip` |
 | 源码、问题反馈链接 | https://github.com/lgguan/linuxdo-jetbrains-plugin · https://github.com/lgguan/linuxdo-jetbrains-plugin/issues |
 | 隐私说明链接 | https://github.com/lgguan/linuxdo-jetbrains-plugin/blob/main/docs/privacy.md |
 | 图标及截图 | 当前实际 IDE 截图：[话题与正文](images/topics.png)、[登录](images/login.png)、[创建话题与预览](images/create-topic-preview.png)、[回复](images/reply.png)、[板块](images/category-picker.png)、[标签](images/tag-picker.png)、[设置](images/settings.png)。使用示例内容；不包含凭据或本机日志 |
@@ -45,7 +45,7 @@ Restart the IDE when prompted after installation, updates, disabling, or uninsta
 
 ### 更新说明（可粘贴）
 
-1.0.5 — Supports JetBrains IDE 2026.3 (branch 262.* - 263.*). Enhanced in-post poll results visualization with vote counts, percentage progress bars, user vote badges, and inline post mounting. Topic list load more auto-advances empty duplicate pages, and topic metadata contrast is enhanced.
+1.0.6 — Added App Square (应用广场) module and dedicated editor tabs with focus mode, full-width desktop layout, and DevTools CSS pre-injection to eliminate FOUC. Synchronized embedded web pages and login/challenge dialog with IDE light/dark theme, distinguished Cloudflare challenge mode for authenticated users, prevented Turnstile/frame-host popups, and migrated deprecated FileEditorManager.openFile calls to OpenFileDescriptor.
 
 ## 手动提交
 
